@@ -457,6 +457,310 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
     }
   }
 
+  // BLOCO 5 — MENTORIA (Parte 2B): confirma a reserva do slot quando o
+  // pagamento de mentoria vira 'paid'. Roda SOMENTE na primeira confirmação
+  // (guarda alreadyPaid + claim de 30s em $app.store contra webhooks
+  // concorrentes). Os e-mails de confirmação ao comprador e o aviso "Nova
+  // venda" ao admin NÃO são enviados aqui: o hook on_mentorship_payment.js
+  // dispara os dois a partir do save do status 'paid' (idempotente em
+  // email_logs) — nenhum envio duplicado.
+  // CONVENÇÃO JSVM: tudo inline — nenhuma referência a top-level.
+  if (mappedStatus === 'paid' && productType === 'mentorship' && userId && !alreadyPaid) {
+    try {
+      var mentStore = $app.store()
+      var mentGuardKey = 'mentor_paid_' + String(orderId)
+      var mentGuard = mentStore.get(mentGuardKey)
+      if (!mentGuard || Date.now() - mentGuard >= 30 * 1000) {
+        mentStore.set(mentGuardKey, Date.now())
+
+        var mentBooking = null
+        try {
+          mentBooking = $app.findFirstRecordByFilter(
+            'mentorship_bookings',
+            "payment = '" + String(orderId) + "'",
+            '-created',
+          )
+        } catch (mentBkErr0) {
+          mentBooking = null
+        }
+
+        if (mentBooking) {
+          var mentBookingId = mentBooking.id
+          var mentSlotId = String(mentBooking.getString('slot') || '')
+          var mentStartAt = String(mentBooking.getString('start_at') || '')
+
+          // A reserva de pagamento expirou? (janela de 30 min do booking)
+          var mentExpired = false
+          try {
+            var mentExpires = String(mentBooking.getString('expires_at') || '')
+            var mentExpiresMs = mentExpires ? Date.parse(mentExpires) : NaN
+            mentExpired = isNaN(mentExpiresMs) || mentExpiresMs <= Date.now()
+          } catch (_) {
+            mentExpired = false
+          }
+
+          var mentSlot = null
+          try {
+            mentSlot = mentSlotId ? $app.findRecordById('mentorship_slots', mentSlotId) : null
+          } catch (mentSlErr0) {
+            mentSlot = null
+          }
+
+          // De quem é o slot AGORA? (pode ter sido recapturado por outra pessoa
+          // depois que a reserva de 30 min expirou)
+          var mentSlotDeOutro = false
+          var mentSlotPodeVender = false
+          if (mentSlot) {
+            var mentSlotBooking = String(mentSlot.getString('booking') || '')
+            var mentSlotStatus = String(mentSlot.getString('status') || '')
+            if (mentSlotBooking === mentBookingId) {
+              // o slot segue apontando para o NOSSO booking (reaplicar 'vendido'
+              // é inofensivo — cobre reentrega com slot já marcado)
+              mentSlotPodeVender = true
+            } else if (mentSlotStatus === 'livre' || !mentSlotBooking) {
+              mentSlotPodeVender = true
+            } else if (mentSlotStatus === 'reservado') {
+              // Reserva de outra pessoa: só é "de outro" se ainda estiver ATIVA;
+              // reserva expirada/órfã é recapturável (mesma regra do reservar)
+              var mentOutroAtivo = false
+              try {
+                var mentOutroBk = $app.findRecordById('mentorship_bookings', mentSlotBooking)
+                var mentOutroExp = String(mentOutroBk.getString('expires_at') || '')
+                var mentOutroExpMs = mentOutroExp ? Date.parse(mentOutroExp) : NaN
+                mentOutroAtivo = !isNaN(mentOutroExpMs) && mentOutroExpMs > Date.now()
+              } catch (_) {
+                mentOutroAtivo = false
+              }
+              if (mentOutroAtivo) {
+                mentSlotDeOutro = true
+              } else {
+                mentSlotPodeVender = true
+              }
+            } else {
+              // 'vendido' para outro booking, ou 'bloqueado' pelo admin
+              mentSlotDeOutro = true
+            }
+          }
+
+          function mentVender() {
+            if (mentSlot) {
+              mentSlot.set('status', 'vendido')
+              mentSlot.set('booking', mentBookingId)
+              $app.save(mentSlot)
+            }
+            mentBooking.set('status', 'confirmado')
+            try {
+              mentBooking.set('notes', 'Pagamento confirmado — sessão garantida.')
+            } catch (_) {}
+            $app.save(mentBooking)
+            console.log(
+              '[ipag-webhook][mentorship] payment=' +
+                orderId +
+                ' => slot=' +
+                mentSlotId +
+                ' vendido, booking=' +
+                mentBookingId +
+                ' confirmado',
+            )
+          }
+
+          if (!mentExpired) {
+            // RAMO (a): booking 'reservado' deste pagamento, dentro da janela
+            // de 30 min => slot 'vendido' + booking 'confirmado'
+            mentVender()
+          } else if (mentSlotDeOutro) {
+            // RAMO (b): expirou e o horário já é de OUTRA pessoa (ou foi
+            // bloqueado) => NÃO mexe no slot; marca reembolso e avisa o admin
+            try {
+              record.set('refund_flag', true)
+              $app.save(record)
+            } catch (mentRfErr) {
+              console.error(
+                '[ipag-webhook][mentorship] falha ao marcar refund_flag: ' + mentRfErr.message,
+              )
+            }
+
+            // Idempotência do e-mail: um refund_alert por pagamento
+            var mentJaAvisado = false
+            try {
+              var mentPaymentCreated = String(record.getString('created') || '')
+              var mentLogFilter =
+                "email_type = 'refund_alert' && user = '" +
+                String(userId) +
+                "'" +
+                (mentPaymentCreated ? " && created >= '" + mentPaymentCreated + "'" : '')
+              mentJaAvisado =
+                $app.findRecordsByFilter('email_logs', mentLogFilter, '', 1, 0).length > 0
+            } catch (_) {
+              mentJaAvisado = false
+            }
+
+            if (!mentJaAvisado) {
+              var mentUserName = ''
+              var mentUserEmail = ''
+              try {
+                var mentUser = $app.findRecordById('users', String(userId))
+                mentUserName = String(mentUser.getString('name') || '')
+                try {
+                  mentUserEmail = String(mentUser.getString('email') || '').trim()
+                } catch (_) {
+                  mentUserEmail = String(mentUser.email() || '').trim()
+                }
+              } catch (mentUsErr) {
+                console.error(
+                  '[ipag-webhook][mentorship] usuário não encontrado p/ reembolso: ' +
+                    mentUsErr.message,
+                )
+              }
+
+              var mentValor = 0
+              try {
+                mentValor = Number(record.getFloat('amount')) || 0
+              } catch (_) {}
+              var mentValorTxt = 'R$ ' + mentValor.toFixed(2).replace('.', ',')
+
+              var mentHorario = mentStartAt || 'não informado'
+              try {
+                var mentDMs = Date.parse(mentStartAt)
+                if (!isNaN(mentDMs)) {
+                  var mentIso = new Date(mentDMs - 3 * 3600000).toISOString()
+                  var mentP = mentIso.substring(0, 16).replace('T', ' ')
+                  mentHorario =
+                    mentP.substring(8, 10) +
+                    '/' +
+                    mentP.substring(5, 7) +
+                    '/' +
+                    mentP.substring(0, 4) +
+                    ' às ' +
+                    mentP.substring(11, 16)
+                }
+              } catch (_) {}
+
+              var mentTitulo = ''
+              try {
+                var mentMsId = String(mentBooking.getString('mentorship') || '')
+                if (mentMsId) {
+                  mentTitulo = String(
+                    $app.findRecordById('mentorships', mentMsId).getString('title') || '',
+                  )
+                }
+              } catch (_) {}
+
+              var mentBrevoKey = String(
+                $secrets.get('BREVO_API_KEY') || $os.getenv('BREVO_API_KEY') || '',
+              ).trim()
+              if (!mentBrevoKey) {
+                console.error(
+                  '[ipag-webhook][mentorship] BREVO_API_KEY ausente — reembolso não avisado',
+                )
+              } else {
+                var mentSent = false
+                var mentErrMsg = ''
+                try {
+                  var mentRes = $http.send({
+                    url: 'https://api.brevo.com/v3/smtp/email',
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'api-key': mentBrevoKey,
+                      Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                      sender: { name: 'Educação SST', email: 'assinante@educacaosst.com.br' },
+                      to: [{ email: 'mateus@educacaosst.com.br', name: 'Mateus' }],
+                      subject: 'Reembolso necessário — mentoria',
+                      htmlContent:
+                        '<p>Um pagamento de mentoria foi confirmado, mas o horário escolhido não pôde ser garantido — o slot já havia sido reservado/vendido para outra pessoa após a expiração da reserva original (30 min).</p>' +
+                        '<p><strong>Comprador:</strong> ' +
+                        (mentUserName || '—') +
+                        (mentUserEmail ? ' (' + mentUserEmail + ')' : '') +
+                        '</p>' +
+                        '<p><strong>Valor a reembolsar:</strong> ' +
+                        mentValorTxt +
+                        '</p>' +
+                        '<p><strong>Horário:</strong> ' +
+                        mentHorario +
+                        '</p>' +
+                        (mentTitulo ? '<p><strong>Mentoria:</strong> ' + mentTitulo + '</p>' : '') +
+                        '<p><strong>Pagamento (order_id):</strong> ' +
+                        String(orderId) +
+                        '</p>' +
+                        '<p>O pagamento foi marcado para reembolso no painel (refund_flag). Nenhum horário foi alterado.</p>',
+                    }),
+                    timeout: 15,
+                  })
+                  mentSent = mentRes.statusCode >= 200 && mentRes.statusCode < 300
+                  if (!mentSent) {
+                    mentErrMsg =
+                      'HTTP ' +
+                      mentRes.statusCode +
+                      ': ' +
+                      (mentRes.body
+                        ? String.fromCharCode.apply(null, new Uint8Array(mentRes.body))
+                        : 'sem corpo')
+                  }
+                } catch (mentMailErr) {
+                  mentErrMsg = mentMailErr.message
+                }
+                try {
+                  var mentLogsCol = $app.findCollectionByNameOrId('email_logs')
+                  var mentLog = new Record(mentLogsCol)
+                  mentLog.set('recipient_email', 'mateus@educacaosst.com.br')
+                  mentLog.set('recipient_name', 'Mateus')
+                  mentLog.set('email_type', 'refund_alert')
+                  mentLog.set('sent', mentSent)
+                  if (mentSent) mentLog.set('sent_at', new Date().toISOString())
+                  mentLog.set('error_message', mentErrMsg)
+                  mentLog.set('user', String(userId))
+                  $app.save(mentLog)
+                } catch (mentLogErr) {
+                  console.error(
+                    '[ipag-webhook][mentorship] falha ao gravar email_log de reembolso: ' +
+                      mentLogErr.message,
+                  )
+                }
+                console.log(
+                  '[ipag-webhook][mentorship] reembolso ' +
+                    (mentSent ? 'avisado ao admin' : 'FALHOU ao avisar: ' + mentErrMsg) +
+                    ' (payment=' +
+                    orderId +
+                    ')',
+                )
+              }
+            } else {
+              console.log(
+                '[ipag-webhook][mentorship] refund_alert já enviado para payment=' + orderId,
+              )
+            }
+          } else if (mentSlotPodeVender) {
+            // RAMO (c): expirou mas o slot segue livre (ou preso a reserva
+            // expirada/órfã, que é recapturável) => vende normalmente
+            mentVender()
+          } else {
+            console.error(
+              '[ipag-webhook][mentorship] payment=' +
+                orderId +
+                ': slot ' +
+                (mentSlotId || 'indefinido') +
+                ' indisponível para confirmação — revisão manual necessária',
+            )
+          }
+        } else {
+          console.error(
+            '[ipag-webhook][mentorship] payment=' +
+              orderId +
+              ' sem booking vinculado — revisão manual necessária',
+          )
+        }
+      }
+    } catch (mentBlockErr) {
+      console.error(
+        '[ipag-webhook][mentorship] erro no bloco de mentoria: ' +
+          (mentBlockErr && mentBlockErr.message ? mentBlockErr.message : mentBlockErr),
+      )
+    }
+  }
+
   var tDbEnd = Date.now() - tDbStart
   console.log('[ipag-webhook] timing db_updates=' + tDbEnd + 'ms')
 
@@ -1403,6 +1707,310 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
   } catch (dbErr) {
     $app.logger().error('[ipag-webhook] Erro ao salvar dados no banco', 'error', dbErr.message)
     return e.json(500, { error: 'Erro ao gravar dados do pagamento' })
+  }
+
+  // BLOCO 5 — MENTORIA (Parte 2B): confirma a reserva do slot quando o
+  // pagamento de mentoria vira 'paid'. Roda SOMENTE na primeira confirmação
+  // (guarda alreadyPaid + claim de 30s em $app.store contra webhooks
+  // concorrentes). Os e-mails de confirmação ao comprador e o aviso "Nova
+  // venda" ao admin NÃO são enviados aqui: o hook on_mentorship_payment.js
+  // dispara os dois a partir do save do status 'paid' (idempotente em
+  // email_logs) — nenhum envio duplicado.
+  // CONVENÇÃO JSVM: tudo inline — nenhuma referência a top-level.
+  if (mappedStatus === 'paid' && productType === 'mentorship' && userId && !alreadyPaid) {
+    try {
+      var mentStore = $app.store()
+      var mentGuardKey = 'mentor_paid_' + String(orderId)
+      var mentGuard = mentStore.get(mentGuardKey)
+      if (!mentGuard || Date.now() - mentGuard >= 30 * 1000) {
+        mentStore.set(mentGuardKey, Date.now())
+
+        var mentBooking = null
+        try {
+          mentBooking = $app.findFirstRecordByFilter(
+            'mentorship_bookings',
+            "payment = '" + String(orderId) + "'",
+            '-created',
+          )
+        } catch (mentBkErr0) {
+          mentBooking = null
+        }
+
+        if (mentBooking) {
+          var mentBookingId = mentBooking.id
+          var mentSlotId = String(mentBooking.getString('slot') || '')
+          var mentStartAt = String(mentBooking.getString('start_at') || '')
+
+          // A reserva de pagamento expirou? (janela de 30 min do booking)
+          var mentExpired = false
+          try {
+            var mentExpires = String(mentBooking.getString('expires_at') || '')
+            var mentExpiresMs = mentExpires ? Date.parse(mentExpires) : NaN
+            mentExpired = isNaN(mentExpiresMs) || mentExpiresMs <= Date.now()
+          } catch (_) {
+            mentExpired = false
+          }
+
+          var mentSlot = null
+          try {
+            mentSlot = mentSlotId ? $app.findRecordById('mentorship_slots', mentSlotId) : null
+          } catch (mentSlErr0) {
+            mentSlot = null
+          }
+
+          // De quem é o slot AGORA? (pode ter sido recapturado por outra pessoa
+          // depois que a reserva de 30 min expirou)
+          var mentSlotDeOutro = false
+          var mentSlotPodeVender = false
+          if (mentSlot) {
+            var mentSlotBooking = String(mentSlot.getString('booking') || '')
+            var mentSlotStatus = String(mentSlot.getString('status') || '')
+            if (mentSlotBooking === mentBookingId) {
+              // o slot segue apontando para o NOSSO booking (reaplicar 'vendido'
+              // é inofensivo — cobre reentrega com slot já marcado)
+              mentSlotPodeVender = true
+            } else if (mentSlotStatus === 'livre' || !mentSlotBooking) {
+              mentSlotPodeVender = true
+            } else if (mentSlotStatus === 'reservado') {
+              // Reserva de outra pessoa: só é "de outro" se ainda estiver ATIVA;
+              // reserva expirada/órfã é recapturável (mesma regra do reservar)
+              var mentOutroAtivo = false
+              try {
+                var mentOutroBk = $app.findRecordById('mentorship_bookings', mentSlotBooking)
+                var mentOutroExp = String(mentOutroBk.getString('expires_at') || '')
+                var mentOutroExpMs = mentOutroExp ? Date.parse(mentOutroExp) : NaN
+                mentOutroAtivo = !isNaN(mentOutroExpMs) && mentOutroExpMs > Date.now()
+              } catch (_) {
+                mentOutroAtivo = false
+              }
+              if (mentOutroAtivo) {
+                mentSlotDeOutro = true
+              } else {
+                mentSlotPodeVender = true
+              }
+            } else {
+              // 'vendido' para outro booking, ou 'bloqueado' pelo admin
+              mentSlotDeOutro = true
+            }
+          }
+
+          function mentVender() {
+            if (mentSlot) {
+              mentSlot.set('status', 'vendido')
+              mentSlot.set('booking', mentBookingId)
+              $app.save(mentSlot)
+            }
+            mentBooking.set('status', 'confirmado')
+            try {
+              mentBooking.set('notes', 'Pagamento confirmado — sessão garantida.')
+            } catch (_) {}
+            $app.save(mentBooking)
+            console.log(
+              '[ipag-webhook][mentorship] payment=' +
+                orderId +
+                ' => slot=' +
+                mentSlotId +
+                ' vendido, booking=' +
+                mentBookingId +
+                ' confirmado',
+            )
+          }
+
+          if (!mentExpired) {
+            // RAMO (a): booking 'reservado' deste pagamento, dentro da janela
+            // de 30 min => slot 'vendido' + booking 'confirmado'
+            mentVender()
+          } else if (mentSlotDeOutro) {
+            // RAMO (b): expirou e o horário já é de OUTRA pessoa (ou foi
+            // bloqueado) => NÃO mexe no slot; marca reembolso e avisa o admin
+            try {
+              record.set('refund_flag', true)
+              $app.save(record)
+            } catch (mentRfErr) {
+              console.error(
+                '[ipag-webhook][mentorship] falha ao marcar refund_flag: ' + mentRfErr.message,
+              )
+            }
+
+            // Idempotência do e-mail: um refund_alert por pagamento
+            var mentJaAvisado = false
+            try {
+              var mentPaymentCreated = String(record.getString('created') || '')
+              var mentLogFilter =
+                "email_type = 'refund_alert' && user = '" +
+                String(userId) +
+                "'" +
+                (mentPaymentCreated ? " && created >= '" + mentPaymentCreated + "'" : '')
+              mentJaAvisado =
+                $app.findRecordsByFilter('email_logs', mentLogFilter, '', 1, 0).length > 0
+            } catch (_) {
+              mentJaAvisado = false
+            }
+
+            if (!mentJaAvisado) {
+              var mentUserName = ''
+              var mentUserEmail = ''
+              try {
+                var mentUser = $app.findRecordById('users', String(userId))
+                mentUserName = String(mentUser.getString('name') || '')
+                try {
+                  mentUserEmail = String(mentUser.getString('email') || '').trim()
+                } catch (_) {
+                  mentUserEmail = String(mentUser.email() || '').trim()
+                }
+              } catch (mentUsErr) {
+                console.error(
+                  '[ipag-webhook][mentorship] usuário não encontrado p/ reembolso: ' +
+                    mentUsErr.message,
+                )
+              }
+
+              var mentValor = 0
+              try {
+                mentValor = Number(record.getFloat('amount')) || 0
+              } catch (_) {}
+              var mentValorTxt = 'R$ ' + mentValor.toFixed(2).replace('.', ',')
+
+              var mentHorario = mentStartAt || 'não informado'
+              try {
+                var mentDMs = Date.parse(mentStartAt)
+                if (!isNaN(mentDMs)) {
+                  var mentIso = new Date(mentDMs - 3 * 3600000).toISOString()
+                  var mentP = mentIso.substring(0, 16).replace('T', ' ')
+                  mentHorario =
+                    mentP.substring(8, 10) +
+                    '/' +
+                    mentP.substring(5, 7) +
+                    '/' +
+                    mentP.substring(0, 4) +
+                    ' às ' +
+                    mentP.substring(11, 16)
+                }
+              } catch (_) {}
+
+              var mentTitulo = ''
+              try {
+                var mentMsId = String(mentBooking.getString('mentorship') || '')
+                if (mentMsId) {
+                  mentTitulo = String(
+                    $app.findRecordById('mentorships', mentMsId).getString('title') || '',
+                  )
+                }
+              } catch (_) {}
+
+              var mentBrevoKey = String(
+                $secrets.get('BREVO_API_KEY') || $os.getenv('BREVO_API_KEY') || '',
+              ).trim()
+              if (!mentBrevoKey) {
+                console.error(
+                  '[ipag-webhook][mentorship] BREVO_API_KEY ausente — reembolso não avisado',
+                )
+              } else {
+                var mentSent = false
+                var mentErrMsg = ''
+                try {
+                  var mentRes = $http.send({
+                    url: 'https://api.brevo.com/v3/smtp/email',
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'api-key': mentBrevoKey,
+                      Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                      sender: { name: 'Educação SST', email: 'assinante@educacaosst.com.br' },
+                      to: [{ email: 'mateus@educacaosst.com.br', name: 'Mateus' }],
+                      subject: 'Reembolso necessário — mentoria',
+                      htmlContent:
+                        '<p>Um pagamento de mentoria foi confirmado, mas o horário escolhido não pôde ser garantido — o slot já havia sido reservado/vendido para outra pessoa após a expiração da reserva original (30 min).</p>' +
+                        '<p><strong>Comprador:</strong> ' +
+                        (mentUserName || '—') +
+                        (mentUserEmail ? ' (' + mentUserEmail + ')' : '') +
+                        '</p>' +
+                        '<p><strong>Valor a reembolsar:</strong> ' +
+                        mentValorTxt +
+                        '</p>' +
+                        '<p><strong>Horário:</strong> ' +
+                        mentHorario +
+                        '</p>' +
+                        (mentTitulo ? '<p><strong>Mentoria:</strong> ' + mentTitulo + '</p>' : '') +
+                        '<p><strong>Pagamento (order_id):</strong> ' +
+                        String(orderId) +
+                        '</p>' +
+                        '<p>O pagamento foi marcado para reembolso no painel (refund_flag). Nenhum horário foi alterado.</p>',
+                    }),
+                    timeout: 15,
+                  })
+                  mentSent = mentRes.statusCode >= 200 && mentRes.statusCode < 300
+                  if (!mentSent) {
+                    mentErrMsg =
+                      'HTTP ' +
+                      mentRes.statusCode +
+                      ': ' +
+                      (mentRes.body
+                        ? String.fromCharCode.apply(null, new Uint8Array(mentRes.body))
+                        : 'sem corpo')
+                  }
+                } catch (mentMailErr) {
+                  mentErrMsg = mentMailErr.message
+                }
+                try {
+                  var mentLogsCol = $app.findCollectionByNameOrId('email_logs')
+                  var mentLog = new Record(mentLogsCol)
+                  mentLog.set('recipient_email', 'mateus@educacaosst.com.br')
+                  mentLog.set('recipient_name', 'Mateus')
+                  mentLog.set('email_type', 'refund_alert')
+                  mentLog.set('sent', mentSent)
+                  if (mentSent) mentLog.set('sent_at', new Date().toISOString())
+                  mentLog.set('error_message', mentErrMsg)
+                  mentLog.set('user', String(userId))
+                  $app.save(mentLog)
+                } catch (mentLogErr) {
+                  console.error(
+                    '[ipag-webhook][mentorship] falha ao gravar email_log de reembolso: ' +
+                      mentLogErr.message,
+                  )
+                }
+                console.log(
+                  '[ipag-webhook][mentorship] reembolso ' +
+                    (mentSent ? 'avisado ao admin' : 'FALHOU ao avisar: ' + mentErrMsg) +
+                    ' (payment=' +
+                    orderId +
+                    ')',
+                )
+              }
+            } else {
+              console.log(
+                '[ipag-webhook][mentorship] refund_alert já enviado para payment=' + orderId,
+              )
+            }
+          } else if (mentSlotPodeVender) {
+            // RAMO (c): expirou mas o slot segue livre (ou preso a reserva
+            // expirada/órfã, que é recapturável) => vende normalmente
+            mentVender()
+          } else {
+            console.error(
+              '[ipag-webhook][mentorship] payment=' +
+                orderId +
+                ': slot ' +
+                (mentSlotId || 'indefinido') +
+                ' indisponível para confirmação — revisão manual necessária',
+            )
+          }
+        } else {
+          console.error(
+            '[ipag-webhook][mentorship] payment=' +
+              orderId +
+              ' sem booking vinculado — revisão manual necessária',
+          )
+        }
+      }
+    } catch (mentBlockErr) {
+      console.error(
+        '[ipag-webhook][mentorship] erro no bloco de mentoria: ' +
+          (mentBlockErr && mentBlockErr.message ? mentBlockErr.message : mentBlockErr),
+      )
+    }
   }
 
   var tDbEnd = Date.now() - tDbStart

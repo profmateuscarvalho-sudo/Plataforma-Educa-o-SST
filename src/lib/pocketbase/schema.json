@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T09:29:31.375Z",
+  "generatedAt": "2026-12-03T09:49:05.393Z",
   "collections": [
     {
       "name": "users",
@@ -343,8 +343,8 @@
       "name": "mentorships",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
+        "list": "(title !~ 'QA' && title !~ '\\[TESTE\\]') || @request.auth.role = 'admin'",
+        "view": "(title !~ 'QA' && title !~ '\\[TESTE\\]') || @request.auth.role = 'admin'",
         "create": "@request.auth.role = 'admin'",
         "update": "@request.auth.role = 'admin'",
         "delete": "@request.auth.role = 'admin'"
@@ -2410,8 +2410,8 @@
       "name": "mentors",
       "type": "base",
       "apiRules": {
-        "list": "",
-        "view": "",
+        "list": "(name !~ 'QA' && name !~ '\\[TESTE\\]') || @request.auth.role = 'admin'",
+        "view": "(name !~ 'QA' && name !~ '\\[TESTE\\]') || @request.auth.role = 'admin'",
         "create": "@request.auth.role = 'admin'",
         "update": "@request.auth.role = 'admin'",
         "delete": "@request.auth.role = 'admin'"

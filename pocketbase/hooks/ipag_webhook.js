@@ -743,6 +743,72 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
       } catch (logErr) {
         $app.logger().error('[ipag-webhook] Erro ao gravar email_log', 'error', logErr.message)
       }
+
+      // E-mail "Nova venda" (parte 2): um aviso por pagamento, na MESMA
+      // confirmação do comprador.
+      try {
+        var saleStore = $app.store()
+        var saleKey = 'nova_venda_' + String(orderId)
+        var saleExisting = saleStore.get(saleKey)
+        if (!saleExisting || Date.now() - saleExisting >= 30 * 1000) {
+          saleStore.set(saleKey, Date.now())
+          var saleRes = $http.send({
+            url: 'https://api.brevo.com/v3/smtp/email',
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-key': brevoKey },
+            body: JSON.stringify({
+              sender: { name: 'Educação SST', email: 'assinante@educacaosst.com.br' },
+              to: [{ email: 'mateus@educacaosst.com.br', name: 'Mateus' }],
+              subject: 'Nova venda — ' + planDisplay + ' (Educação SST)',
+              htmlContent:
+                '<p>Nova venda confirmada na plataforma Educação SST.</p>' +
+                '<p><strong>Comprador:</strong> ' +
+                emailDataToSend.userName +
+                ' (' +
+                emailDataToSend.userEmail +
+                ')</p>' +
+                '<p><strong>Produto:</strong> ' +
+                planDisplay +
+                '</p>' +
+                '<p><strong>Valor:</strong> ' +
+                fmtBRLInline(paidAmount) +
+                '</p>' +
+                '<p><strong>Forma de pagamento:</strong> ' +
+                paymentMethodLabel +
+                '</p>',
+            }),
+            timeout: 4,
+          })
+          var saleOk = saleRes.statusCode >= 200 && saleRes.statusCode < 300
+          var saleErr = ''
+          if (!saleOk) {
+            saleErr =
+              'HTTP ' +
+              saleRes.statusCode +
+              ': ' +
+              (saleRes.body
+                ? String.fromCharCode.apply(null, new Uint8Array(saleRes.body))
+                : 'sem corpo')
+          }
+          var saleLog = new Record(logsCol)
+          saleLog.set('recipient_email', 'mateus@educacaosst.com.br')
+          saleLog.set('recipient_name', 'Mateus')
+          saleLog.set('email_type', 'sale_alert')
+          saleLog.set('sent', saleOk)
+          if (saleOk) saleLog.set('sent_at', new Date().toISOString())
+          saleLog.set('error_message', saleErr)
+          saleLog.set('user', emailDataToSend.userId)
+          if (emailDataToSend.subscriptionId) {
+            saleLog.set('subscription', emailDataToSend.subscriptionId)
+          }
+          $app.save(saleLog)
+        }
+      } catch (saleErr2) {
+        console.error(
+          '[ipag-webhook] Nova venda (assinatura): ' +
+            (saleErr2 && saleErr2.message ? saleErr2.message : saleErr2),
+        )
+      }
     }
   }
 

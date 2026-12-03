@@ -4,6 +4,11 @@
 //
 // Body: { slot_id, type: 'pix'|'card', customer: {name, cpf_cnpj, email?, phone?},
 //         card?: {method, token?|holder/number/expiry_month/expiry_year/cvv, installments?} }
+//        OU { mentorship_id, date: 'AAAA-MM-DD', time: 'HH:MM', ... } — nesse caso
+//        o SERVIDOR resolve o slot: combina date+time no fuso de Brasília (UTC-3
+//        fixo, mesma conversão de mentorship_horarios.js invertida) e procura em
+//        mentorship_slots o registro do mentorship cujo start_at bata. O frontend
+//        NUNCA lê mentorship_slots — a resolução é toda aqui.
 //
 // Fluxo (mesma regra de desconto do hook mentorship_horarios.js):
 //   1. Transação: lê o slot de mentorship_slots; aceita SOMENTE status 'livre'
@@ -36,11 +41,76 @@ routerAdd(
     }
 
     var slotId = String(body.slot_id || '').trim()
-    if (!slotId) {
-      throw new BadRequestError('slot_id é obrigatório para reservar um horário.')
-    }
     if (body.type !== 'card' && body.type !== 'pix') {
       throw new BadRequestError("Forma de pagamento inválida (use 'pix' ou 'cartão').")
+    }
+    if (!slotId) {
+      // --- modo novo: resolução por date+time (servidor acha o slot) ---
+      var dateStr = String(body.date || '').trim()
+      var timeStr = String(body.time || '').trim()
+      var mentorshipIdBody = String(body.mentorship_id || '').trim()
+      if (!dateStr || !timeStr || !mentorshipIdBody) {
+        throw new BadRequestError(
+          'Informe slot_id OU mentorship_id + date (AAAA-MM-DD) + time (HH:MM) para reservar um horário.',
+        )
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) {
+        throw new BadRequestError('Data ou hora em formato inválido (use AAAA-MM-DD e HH:MM).')
+      }
+      var pDate = dateStr.split('-')
+      var pTime = timeStr.split(':')
+      var hh = Number(pTime[0])
+      var mm = Number(pTime[1])
+      // Fuso de Brasília (UTC-3 fixo, sem horário de verão): o relógio SP é
+      // tratado como UTC e o instante real em UTC é 3h antes — inverso exato
+      // da conversão "startMs + 3h" de mentorship_horarios.js.
+      var alvoMs =
+        Date.UTC(Number(pDate[0]), Number(pDate[1]) - 1, Number(pDate[2]), hh, mm, 0) -
+        3 * 3600 * 1000
+      if (isNaN(alvoMs) || hh > 23 || mm > 59) {
+        throw new BadRequestError('Data ou hora em formato inválido (use AAAA-MM-DD e HH:MM).')
+      }
+      var toleranciaMs = 2 * 60 * 1000 // ±2 min de tolerância no start_at
+      var inicioIso = new Date(alvoMs - toleranciaMs).toISOString()
+      var fimIso = new Date(alvoMs + toleranciaMs).toISOString()
+      var candidatos = []
+      try {
+        candidatos = $app.findRecordsByFilter(
+          'mentorship_slots',
+          "mentorship = '" +
+            mentorshipIdBody +
+            "' && start_at >= '" +
+            inicioIso +
+            "' && start_at <= '" +
+            fimIso +
+            "'",
+          'start_at',
+          50,
+          0,
+        )
+      } catch (fErr) {
+        console.error('[reservar] falha ao buscar slots por date/time: ' + fErr.message)
+      }
+      for (var c = 0; c < candidatos.length; c++) {
+        var candMs = Date.parse(String(candidatos[c].get('start_at') || ''))
+        if (!isNaN(candMs) && Math.abs(candMs - alvoMs) <= toleranciaMs) {
+          slotId = String(candidatos[c].id || '')
+          break
+        }
+      }
+      if (!slotId) {
+        throw new NotFoundError('Horário não encontrado ou indisponível.')
+      }
+      console.log(
+        '[reservar] slot resolvido server-side: date=' +
+          dateStr +
+          ' time=' +
+          timeStr +
+          ' mentoria=' +
+          mentorshipIdBody +
+          ' -> slot=' +
+          slotId,
+      )
     }
 
     // --- usuário (para e-mail do iPag e nível de desconto) ---
@@ -119,7 +189,7 @@ routerAdd(
       try {
         slot = tx.findRecordById('mentorship_slots', slotId)
       } catch (sErr) {
-        throw new NotFoundError('Horário não encontrado. Escolha outro na agenda.')
+        throw new NotFoundError('Horário não encontrado ou indisponível.')
       }
 
       var statusSlot = ''
@@ -308,7 +378,7 @@ routerAdd(
     })
 
     var paymentRecordId = resultado.payment.id
-    var slotIdFinal = slotId
+    var slotIdFinal = String(resultado.slot.id || slotId)
     var bookingIdFinal = resultado.booking.id
 
     // Reverte a reserva se o iPag falhar (slot volta a 'livre', booking cancelado)

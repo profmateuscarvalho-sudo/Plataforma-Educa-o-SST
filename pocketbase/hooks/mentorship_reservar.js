@@ -1,261 +1,573 @@
 // ---------------------------------------------------------------------------
-// MENTORIAS — RESERVA DE HORÁRIOS (novo modelo: mentorship_slots)
-// POST /backend/v1/mentorias/{id}/reservar
-// Body: { slots: ["2025-12-03T19:00:00.000Z", ...] } (start_at real do slot)
+// MENTORIAS PARTE 2B — RESERVA + PAGAMENTO DE UM SLOT
+// POST /backend/v1/mentorias/reservar  (rota AUTENTICADA: $apis.requireAuth)
 //
-// Cria mentorship_bookings com status 'reservado' e expires_at = agora + 30
-// min, ATOMICAMENTE: revalida cada slot contra mentorship_slots (status livre,
-// ou reservado com reserva expirada), contra o passado e contra a antecedência
-// mínima de 24h. Se QUALQUER slot estiver ocupado, nada é gravado e devolve
-// 409 com a lista dos ocupados — duas contas correndo: só a primeira grava.
+// Body: { slot_id, type: 'pix'|'card', customer: {name, cpf_cnpj, email?, phone?},
+//         card?: {method, token?|holder/number/expiry_month/expiry_year/cvv, installments?} }
 //
-// Requer autenticação (aluno). Respeita max_slots_per_purchase da mentoria.
+// Fluxo (mesma regra de desconto do hook mentorship_horarios.js):
+//   1. Transação: lê o slot de mentorship_slots; aceita SOMENTE status 'livre'
+//      (slot 'reservado' cujo booking expirou/é órfão é recapturável, igual à
+//      rota de horários). Ocupado => 409 "Este horário acabou de ser
+//      reservado. Escolha outro." — nada é gravado.
+//   2. Slot livre => slot.status='reservado' + booking 'reservado' (= pending
+//      de pagamento; o enum da coleção não tem 'pending') com expires_at de
+//      30 minutos.
+//   3. Preço SEMPRE no servidor: mentorships.price; 30% off se Prata/Ouro com
+//      contract_end_date vigente (>= hoje SP). amount do cliente é IGNORADO.
+//   4. Pagamento criado no iPag (Pix ou cartão), mesma chamada/autenticação do
+//      create_payment.js, webhook apontando para /backend/v1/ipag-webhook.
+//      Se o iPag falhar, a reserva é revertida (slot volta a 'livre').
+//   5. Resposta no mesmo formato que o CheckoutModal consome do create-payment:
+//      { payment_id, ipag_id, status, pix?: {qrcode, qrcode64, link} }.
 //
-// CONVENÇÃO JSVM: toda a lógica fica INLINE dentro do callback — declarações
-// top-level no mesmo arquivo causam "Hook scoping error"; sem imports.
+// CONVENÇÃO JSVM: toda a lógica fica INLINE dentro do callback — nenhuma
+// constante/função top-level (nem de e-mail); sem imports.
 // ---------------------------------------------------------------------------
+
 routerAdd(
   'POST',
-  '/backend/v1/mentorias/{id}/reservar',
+  '/backend/v1/mentorias/reservar',
   (e) => {
-    var userId = ''
-    try {
-      if (e.auth && e.auth.id) userId = String(e.auth.id)
-    } catch (_) {}
-    try {
-      if (!userId && e.hasSuperuserAuth && e.hasSuperuserAuth()) userId = '__superuser__'
-    } catch (_) {}
+    var body = e.requestInfo().body || {}
+    var userId = e.auth ? e.auth.id : ''
     if (!userId) {
-      return e.json(401, { error: 'Autenticação necessária' })
+      throw new UnauthorizedError('Sessão expirada. Faça login novamente para reservar.')
     }
 
-    var mentorshipId = ''
-    var slotIds = []
+    var slotId = String(body.slot_id || '').trim()
+    if (!slotId) {
+      throw new BadRequestError('slot_id é obrigatório para reservar um horário.')
+    }
+    if (body.type !== 'card' && body.type !== 'pix') {
+      throw new BadRequestError("Forma de pagamento inválida (use 'pix' ou 'cartão').")
+    }
+
+    // --- usuário (para e-mail do iPag e nível de desconto) ---
+    var userRec = null
     try {
-      mentorshipId = String(e.request.pathValue('id') || '').trim()
-      var body = e.requestInfo().body || {}
-      var raw = Array.isArray(body.slots) ? body.slots : []
-      for (var i = 0; i < raw.length; i++) {
-        var v = String(raw[i] || '').trim()
-        if (v) slotIds.push(v)
-      }
+      userRec = $app.findRecordById('users', userId)
+    } catch (uErr) {
+      throw new UnauthorizedError('Usuário não encontrado. Faça login novamente.')
+    }
+    var userEmail = ''
+    try {
+      userEmail = String(userRec.getString('email') || '').trim()
     } catch (_) {}
 
-    if (!mentorshipId) return e.json(400, { error: 'Id da mentoria é obrigatório' })
-    if (slotIds.length === 0) return e.json(400, { error: 'Selecione pelo menos um horário.' })
-
-    var mentoria = null
+    // Tier efetivo INLINE (JSVM): 1=Free, 2=Prata, 3=Ouro, 4=admin. O tier só
+    // vale com contract_end_date >= hoje (fuso SP, UTC-3 fixo); vencido = Free.
+    // Um subscription 'active' de plano Prata/Ouro vigente também conta.
+    var hoje = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    var nivel = 1
+    var role = ''
     try {
-      mentoria = $app.findRecordById('mentorships', mentorshipId)
-    } catch (_) {
-      return e.json(404, { error: 'Mentoria não encontrada' })
-    }
-    if (!mentoria) return e.json(404, { error: 'Mentoria não encontrada' })
-
-    var maxSlots = 4
-    try {
-      var ms = Number(mentoria.get('max_slots_per_purchase') || 0)
-      if (ms > 0) maxSlots = Math.floor(ms)
+      role = String(userRec.getString('role') || '')
     } catch (_) {}
-    if (slotIds.length > maxSlots) {
-      return e.json(400, {
-        error: 'Você pode escolher no máximo ' + maxSlots + ' horário(s) por compra.',
-      })
+    if (role === 'admin') {
+      nivel = 4
+    } else {
+      var fim = ''
+      try {
+        fim = String(userRec.getString('contract_end_date') || '').trim()
+      } catch (_) {}
+      var contratoOk = !fim || fim.slice(0, 10) >= hoje
+      var t = ''
+      try {
+        t = String(userRec.getString('plan_tier') || '').toLowerCase()
+      } catch (_) {}
+      if (contratoOk && t === 'ouro') nivel = 3
+      else if (contratoOk && t === 'prata') nivel = 2
+      try {
+        var subs = $app.findRecordsByFilter(
+          'subscriptions',
+          "user = '" + userId + "' && status = 'active'",
+          '-created',
+          20,
+          0,
+        )
+        for (var i = 0; i < subs.length; i++) {
+          var fimSub = ''
+          try {
+            fimSub = String(subs[i].getString('contract_end_date') || '').trim()
+          } catch (_) {}
+          if (fimSub && fimSub.slice(0, 10) < hoje) continue
+          var pid = ''
+          try {
+            pid = subs[i].getString('plan')
+          } catch (_) {}
+          if (!pid) continue
+          var plano = null
+          try {
+            plano = $app.findRecordById('subscription_plans', pid)
+          } catch (_) {
+            continue
+          }
+          var nome = ''
+          try {
+            nome = String(plano.getString('name') || '').toLowerCase()
+          } catch (_) {}
+          if (nome.indexOf('ouro') !== -1) nivel = Math.max(nivel, 3)
+          else if (nome.indexOf('prata') !== -1) nivel = Math.max(nivel, 2)
+        }
+      } catch (_) {}
     }
 
-    var agoraMs = Date.now()
-    var corteAntecedenciaMs = agoraMs + 24 * 3600 * 1000
-    var expiresAtIso = new Date(agoraMs + 30 * 60 * 1000).toISOString()
-
-    // valida todos os slots ANTES de gravar (atomicidade: tudo ou nada)
-    var validados = []
-    var ocupados = []
-    for (var k = 0; k < slotIds.length; k++) {
+    // --- transação: valida o slot, grava payment + booking, marca o slot ---
+    var resultado = $app.runInTransaction(function (tx) {
       var slot = null
       try {
-        slot = $app.findRecordById('mentorship_slots', slotIds[k])
-      } catch (_) {
-        return e.json(400, { error: 'Horário não encontrado: ' + slotIds[k] })
+        slot = tx.findRecordById('mentorship_slots', slotId)
+      } catch (sErr) {
+        throw new NotFoundError('Horário não encontrado. Escolha outro na agenda.')
       }
-      if (!slot) return e.json(400, { error: 'Horário não encontrado: ' + slotIds[k] })
 
+      var statusSlot = ''
       try {
-        var slotMentorship = String(slot.get('mentorship') || '')
-        if (slotMentorship && slotMentorship !== mentorshipId) {
-          return e.json(400, { error: 'Horário não pertence a esta mentoria.' })
-        }
+        statusSlot = String(slot.getString('status') || '')
       } catch (_) {}
 
-      var status = ''
-      try {
-        status = String(slot.get('status') || '')
-      } catch (_) {}
-
-      if (status === 'vendido' || status === 'bloqueado') {
-        ocupados.push(slotIds[k])
-        continue
-      }
-      if (status === 'livre') {
-        // confere de novo: outro request pode ter reservado neste instante
-        var ocupador1 = []
-        try {
-          ocupador1 = $app.findRecordsByFilter(
-            'mentorship_bookings',
-            "slot = '" +
-              slotIds[k] +
-              "' && (status = 'confirmado' || (status = 'reservado' && expires_at > '" +
-              new Date(agoraMs).toISOString() +
-              "'))",
-            '',
-            1,
-            0,
-          )
-        } catch (_) {
-          ocupador1 = []
-        }
-        if (ocupador1 && ocupador1.length > 0) {
-          ocupados.push(slotIds[k])
-          continue
-        }
-        validados.push({
-          id: slotIds[k],
-          status: status,
-          start_at: String(slot.get('start_at') || ''),
-        })
-        continue
-      }
-      if (status === 'reservado') {
-        // só aceita se a reserva anterior JÁ EXPIROU (vai ser retomada)
-        var expirou = true
-        try {
-          var prevBookingId = String(slot.get('booking') || '')
-          if (prevBookingId) {
-            var prev = $app.findRecordById('mentorship_bookings', prevBookingId)
-            var prevExp = Date.parse(String(prev.get('expires_at') || ''))
-            if (!isNaN(prevExp) && prevExp > agoraMs) expirou = false
+      if (statusSlot !== 'livre') {
+        if (statusSlot === 'reservado') {
+          // Mesma regra da rota de horários: reserva expirada ou órfã é
+          // recapturável; reserva ATIVA (ainda dentro dos 30 min) => 409.
+          var expirou = false
+          try {
+            var bookingId = String(slot.get('booking') || '')
+            if (!bookingId) {
+              expirou = true
+            } else {
+              var bookingAntigo = tx.findRecordById('mentorship_bookings', bookingId)
+              var expStr = String(bookingAntigo.get('expires_at') || '')
+              var expMs = expStr ? Date.parse(expStr) : NaN
+              if (isNaN(expMs) || expMs <= Date.now()) expirou = true
+            }
+          } catch (_) {
+            expirou = true
           }
-        } catch (_) {
-          expirou = true // booking sumiu → reserva morta
+          if (!expirou) {
+            throw new ApiError(409, 'Este horário acabou de ser reservado. Escolha outro.')
+          }
+        } else {
+          // 'vendido' ou 'bloqueado' — nunca reservável
+          throw new ApiError(
+            409,
+            statusSlot === 'vendido'
+              ? 'Este horário já foi vendido. Escolha outro.'
+              : 'Este horário não está disponível. Escolha outro.',
+          )
         }
-        if (!expirou) {
-          ocupados.push(slotIds[k])
-          continue
-        }
-        validados.push({
-          id: slotIds[k],
-          status: status,
-          start_at: String(slot.get('start_at') || ''),
-        })
-        continue
       }
-      // status desconhecido → trata como ocupado
-      ocupados.push(slotIds[k])
+
+      var mentoriaId = ''
+      try {
+        mentoriaId = String(slot.getString('mentorship') || '').trim()
+      } catch (_) {}
+      var mentorId = ''
+      try {
+        mentorId = String(slot.getString('mentor') || '').trim()
+      } catch (_) {}
+      if (!mentoriaId) {
+        throw new BadRequestError('Slot sem mentoria vinculada. Escolha outro horário.')
+      }
+      var mentoria = null
+      try {
+        mentoria = tx.findRecordById('mentorships', mentoriaId)
+      } catch (mErr) {
+        throw new NotFoundError('Mentoria não encontrada.')
+      }
+
+      // --- preço NO SERVIDOR (amount do cliente ignorado) ---
+      var precoCheio = 0
+      try {
+        precoCheio = Number(mentoria.get('price') || 0)
+        if (isNaN(precoCheio) || precoCheio < 0) precoCheio = 0
+      } catch (_) {}
+      if (!(precoCheio > 0)) {
+        throw new BadRequestError('Mentoria sem preço válido para reserva.')
+      }
+      var serverAmount = precoCheio
+      var descontoAplicado = false
+      if (nivel >= 2 && nivel <= 3) {
+        serverAmount = Math.max(0.01, Math.round(precoCheio * 0.7 * 100) / 100)
+        descontoAplicado = true
+      }
+      console.log(
+        '[reservar] slot=' +
+          slotId +
+          ' user=' +
+          userId +
+          ' nivel=' +
+          nivel +
+          ' desconto30=' +
+          descontoAplicado +
+          ' cheio=' +
+          precoCheio +
+          ' cobrado=' +
+          serverAmount +
+          ' (amount do frontend ignorado: ' +
+          JSON.stringify(body.amount || null) +
+          ')',
+      )
+
+      // --- customer: cliente manda, com fallback para os dados da conta ---
+      var cust = body.customer || {}
+      var custName = String(cust.name || '').trim()
+      var custCpf = String(cust.cpf_cnpj || '').replace(/\D/g, '')
+      var custEmail = String(cust.email || userEmail || '').trim()
+      var custPhone = String(cust.phone || '').trim()
+      if (!custName) {
+        try {
+          custName = String(userRec.getString('name') || '').trim()
+        } catch (_) {}
+      }
+      if (!custName) throw new BadRequestError('Nome do titular é obrigatório.')
+      if (!custCpf) throw new BadRequestError('CPF é obrigatório para o pagamento.')
+      function cpfValido(cpf) {
+        if (!/^\d{11}$/.test(cpf)) return false
+        if (/^(\d)\1{10}$/.test(cpf)) return false
+        var calc = function (base) {
+          var soma = 0
+          for (var j = 0; j < base.length; j++)
+            soma += parseInt(base[j], 10) * (base.length + 1 - j)
+          var r = (soma * 10) % 11
+          return r === 10 ? 0 : r
+        }
+        if (calc(cpf.substring(0, 9)) !== parseInt(cpf[9], 10)) return false
+        if (calc(cpf.substring(0, 10)) !== parseInt(cpf[10], 10)) return false
+        return true
+      }
+      if (!cpfValido(custCpf)) {
+        throw new BadRequestError(
+          'CPF inválido. Confira os números digitados — o dígito verificador não bate.',
+        )
+      }
+      if (body.type === 'card') {
+        if (!body.card || !body.card.method) {
+          throw new BadRequestError('Dados do cartão ausentes para pagamento com cartão.')
+        }
+        if (!body.card.token) {
+          if (
+            !body.card.holder ||
+            !body.card.number ||
+            !body.card.expiry_month ||
+            !body.card.expiry_year ||
+            !body.card.cvv
+          ) {
+            throw new BadRequestError(
+              'Dados do cartão incompletos. Preencha nome do titular, número, validade e CVV.',
+            )
+          }
+        }
+      }
+
+      // --- payments (pending) ---
+      var paymentsCol = tx.findCollectionByNameOrId('payments')
+      var payment = new Record(paymentsCol)
+      payment.set('user', userId)
+      payment.set('amount', serverAmount)
+      payment.set('status', 'pending')
+      payment.set('product_type', 'mentorship')
+      payment.set('mentorship_id', mentoriaId)
+      payment.set('selected_slots', [slotId])
+      tx.save(payment)
+
+      // --- mentorship_bookings: 'reservado' (= pending de pagamento), 30 min ---
+      var bookingsCol = tx.findCollectionByNameOrId('mentorship_bookings')
+      var booking = new Record(bookingsCol)
+      booking.set('mentorship', mentoriaId)
+      if (mentorId) booking.set('mentor', mentorId)
+      booking.set('user', userId)
+      booking.set('payment', payment.id)
+      booking.set('slot', slotId)
+      booking.set('start_at', String(slot.get('start_at') || ''))
+      booking.set('end_at', String(slot.get('end_at') || ''))
+      booking.set('status', 'reservado')
+      booking.set('expires_at', new Date(Date.now() + 30 * 60 * 1000).toISOString())
+      try {
+        booking.set('notes', 'Aguardando pagamento (expira em 30 minutos).')
+      } catch (_) {}
+      tx.save(booking)
+
+      // --- ocupa o slot ---
+      slot.set('status', 'reservado')
+      slot.set('booking', booking.id)
+      tx.save(slot)
+
+      return {
+        payment: payment,
+        booking: booking,
+        slot: slot,
+        amount: serverAmount,
+        mentoriaId: mentoriaId,
+        custName: custName,
+        custCpf: custCpf,
+        custEmail: custEmail,
+        custPhone: custPhone,
+      }
+    })
+
+    var paymentRecordId = resultado.payment.id
+    var slotIdFinal = slotId
+    var bookingIdFinal = resultado.booking.id
+
+    // Reverte a reserva se o iPag falhar (slot volta a 'livre', booking cancelado)
+    function reverterReserva(motivo) {
+      try {
+        var s = $app.findRecordById('mentorship_slots', slotIdFinal)
+        s.set('status', 'livre')
+        s.set('booking', '')
+        $app.save(s)
+      } catch (errS) {
+        console.error('[reservar] falha ao liberar slot: ' + errS.message)
+      }
+      try {
+        var b = $app.findRecordById('mentorship_bookings', bookingIdFinal)
+        b.set('status', 'cancelado')
+        $app.save(b)
+      } catch (errB) {
+        console.error('[reservar] falha ao cancelar booking: ' + errB.message)
+      }
+      console.error('[reservar] reserva revertida: ' + motivo)
     }
 
-    if (ocupados.length > 0) {
-      return e.json(409, {
-        error: 'Esse horário acabou de ser reservado, escolha outro',
-        occupied: ocupados,
+    function updatePaymentStatus(status, ipagId) {
+      try {
+        var rec = $app.findRecordById('payments', paymentRecordId)
+        rec.set('status', status)
+        if (ipagId) rec.set('ipag_id', ipagId)
+        $app.save(rec)
+      } catch (updErr) {
+        console.error(
+          '[reservar] falha ao atualizar payments ' + paymentRecordId + ': ' + updErr.message,
+        )
+      }
+    }
+
+    // --- credenciais iPag (secrets/env, sempre .trim(), sem fallback literal) ---
+    var apiId = String($secrets.get('IPAG_API_ID') || $os.getenv('IPAG_API_ID') || '').trim()
+    var apiKey = String($secrets.get('IPAG_API_KEY') || $os.getenv('IPAG_API_KEY') || '').trim()
+    var baseUrl = String(
+      $secrets.get('IPAG_BASE_URL') || $os.getenv('IPAG_BASE_URL') || 'https://api.ipag.com.br',
+    )
+      .trim()
+      .replace(/\/+$/, '')
+    if (baseUrl.indexOf('sandbox') !== -1) {
+      console.warn('[reservar][ipag-creds] IPAG_BASE_URL apontava para sandbox — forçando produção')
+      baseUrl = 'https://api.ipag.com.br'
+    }
+
+    var callbackUrl =
+      'https://educacao-sst-premium-969c2.shrd00.internal.goskip.dev/backend/v1/ipag-webhook'
+
+    // Rate-limit simples: máx. 5 pagamentos nos últimos 5 min por usuário
+    var fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000)
+      .toISOString()
+      .slice(0, 19)
+      .replace('T', ' ')
+    var recentPayments = []
+    try {
+      recentPayments = $app.findRecordsByFilter(
+        'payments',
+        "user = '" + userId + "' && created >= '" + fiveMinAgo + "'",
+        '-created',
+        5,
+        0,
+      )
+    } catch (_) {}
+    if (recentPayments.length >= 5) {
+      reverterReserva('rate limit de pagamentos')
+      return e.json(429, {
+        error: 'Muitas tentativas de pagamento. Aguarde alguns minutos e tente novamente.',
       })
     }
 
-    // revalida passado / antecedência mínima de 24h
-    for (var v = 0; v < validados.length; v++) {
-      var startMs = NaN
-      try {
-        startMs = Date.parse(String(validados[v].start_at || ''))
-      } catch (_) {}
-      if (isNaN(startMs) || startMs < corteAntecedenciaMs) {
-        return e.json(400, {
-          error: 'Horário no passado ou com menos de 24h de antecedência: ' + slotIds[v],
-        })
-      }
-    }
-
-    // grava: para cada slot, um booking 'reservado' + slot → reservado
-    var bookingsCol
+    var authString = apiId + ':' + apiKey
+    var authBase64
     try {
-      bookingsCol = $app.findCollectionByNameOrId('mentorship_bookings')
-    } catch (colErr) {
-      return e.json(500, { error: 'Coleção mentorship_bookings ausente: ' + colErr })
+      authBase64 = btoa(authString)
+    } catch (_) {
+      var bytes = []
+      for (var k = 0; k < authString.length; k++) bytes.push(authString.charCodeAt(k))
+      authBase64 = String.fromCharCode.apply(null, bytes)
     }
-    var created = []
-    for (var w = 0; w < validados.length; w++) {
-      var slotRec = null
-      try {
-        slotRec = $app.findRecordById('mentorship_slots', validados[w].id)
-      } catch (_) {
-        slotRec = null
-      }
-      if (!slotRec) {
-        // rollback do que já foi gravado neste request
-        for (var rb = 0; rb < created.length; rb++) {
-          try {
-            $app.delete($app.findRecordById('mentorship_bookings', created[rb].id))
-          } catch (_) {}
-          try {
-            var s2 = $app.findRecordById('mentorship_slots', created[rb].slotId)
-            s2.set('status', 'livre')
-            s2.set('booking', '')
-            $app.save(s2)
-          } catch (_) {}
-        }
-        return e.json(409, { error: 'Esse horário acabou de ser reservado, escolha outro' })
-      }
 
-      var bk = new Record(bookingsCol)
-      try {
-        var mentorId = ''
+    var paymentData = {
+      amount: resultado.amount,
+      order_id: paymentRecordId,
+      callback_url: callbackUrl,
+      customer: {
+        name: resultado.custName,
+        cpf_cnpj: resultado.custCpf,
+        email: resultado.custEmail,
+      },
+    }
+    if (resultado.custPhone) {
+      paymentData.customer.phone = resultado.custPhone
+    }
+
+    if (body.type === 'card') {
+      paymentData.payment = {
+        type: 'card',
+        method: body.card.method,
+        capture: true,
+        installments: Number(body.card.installments) > 0 ? Number(body.card.installments) : 1,
+        card: body.card.token
+          ? { token: body.card.token }
+          : {
+              holder: body.card.holder,
+              number: body.card.number,
+              expiry_month: body.card.expiry_month,
+              expiry_year: body.card.expiry_year,
+              cvv: body.card.cvv,
+            },
+      }
+    } else {
+      paymentData.payment = { type: 'pix', method: 'pix' }
+    }
+
+    // Log do payload SEM dados sensíveis (o iPag ecoa valores enviados)
+    var loggedPayload = JSON.parse(JSON.stringify(paymentData))
+    if (loggedPayload.payment && loggedPayload.payment.card && loggedPayload.payment.card.cvv) {
+      loggedPayload.payment.card.cvv = '***'
+    }
+    if (loggedPayload.payment && loggedPayload.payment.card && loggedPayload.payment.card.number) {
+      loggedPayload.payment.card.number =
+        loggedPayload.payment.card.number.slice(0, 6) +
+        '******' +
+        loggedPayload.payment.card.number.slice(-4)
+    }
+    console.log('[DEBUG_IPAG_PAYLOAD_SENT][reservar] ' + JSON.stringify(loggedPayload))
+
+    var res
+    try {
+      res = $http.send({
+        url: baseUrl + '/service/payment',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: 'Basic ' + authBase64,
+          'x-api-version': '2',
+        },
+        body: JSON.stringify(paymentData),
+        timeout: 30,
+      })
+    } catch (errHttp) {
+      console.error('[reservar] falha de conexão com iPag: ' + errHttp.message)
+      updatePaymentStatus('failed', '')
+      reverterReserva('falha de conexão com iPag')
+      return e.json(502, {
+        error: 'Erro de conexão com o gateway de pagamento. Tente novamente em instantes.',
+      })
+    }
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      var rawBodyString = ''
+      if (res.raw) {
+        rawBodyString = String(res.raw)
+      } else if (res.body) {
         try {
-          mentorId = String(slotRec.get('mentor') || String(mentoria.get('mentor') || ''))
-        } catch (_) {}
-        var startIso = String(slotRec.get('start_at') || '')
-        var endIso = String(slotRec.get('end_at') || '')
-
-        bk.set('user', userId === '__superuser__' ? '' : userId)
-        bk.set('mentorship', mentorshipId)
-        if (mentorId) bk.set('mentor', mentorId)
-        bk.set('slot', slotRec.id)
-        bk.set('payment', '')
-        bk.set('status', 'reservado')
-        bk.set('expires_at', expiresAtIso)
-        if (startIso) bk.set('start_at', startIso)
-        if (endIso) bk.set('end_at', endIso)
-        $app.save(bk)
-
-        slotRec.set('status', 'reservado')
-        slotRec.set('booking', bk.id)
-        $app.save(slotRec)
-
-        created.push({ id: bk.id, slotId: slotRec.id })
-      } catch (saveErr) {
-        // rollback: libera o que já foi gravado neste request
-        for (var r2 = 0; r2 < created.length; r2++) {
-          try {
-            $app.delete($app.findRecordById('mentorship_bookings', created[r2].id))
-          } catch (_) {}
-          try {
-            var s3 = $app.findRecordById('mentorship_slots', created[r2].slotId)
-            s3.set('status', 'livre')
-            s3.set('booking', '')
-            $app.save(s3)
-          } catch (_) {}
+          rawBodyString = String.fromCharCode.apply(null, new Uint8Array(res.body))
+        } catch (_) {
+          rawBodyString = String(res.body)
         }
-        return e.json(409, {
-          error: 'Esse horário acabou de ser reservado, escolha outro',
-          occupied: [validados[w].id],
-          detail: saveErr && saveErr.message ? saveErr.message : String(saveErr),
-        })
+      }
+      var errorBody = res.json || rawBodyString || 'Unknown error'
+      console.error('[reservar] iPag retornou erro, status=' + res.statusCode)
+      updatePaymentStatus('failed', '')
+      reverterReserva('iPag recusou o pagamento (' + res.statusCode + ')')
+      var razao = ''
+      try {
+        var errJson = typeof errorBody === 'object' ? errorBody : JSON.parse(rawBodyString || '{}')
+        var em =
+          (errJson && (errJson.message || (errJson.attributes && errJson.attributes.message))) || ''
+        if (typeof em === 'string' && em.trim()) {
+          razao = em
+        } else if (em && typeof em === 'object') {
+          var parts = []
+          for (var fk in em) {
+            if (Object.prototype.hasOwnProperty.call(em, fk) && em[fk] && em[fk].length) {
+              for (var pj = 0; pj < em[fk].length; pj++) parts.push(String(em[fk][pj]))
+            }
+          }
+          razao = parts.join('; ')
+        }
+      } catch (_) {}
+      razao = String(razao || '')
+        .replace(/[`'\"]\s*\d{3,4}\s*[`'\"]/g, '`****`')
+        .replace(/\b\d{3,4}\b/g, '****')
+        .trim()
+      if (apiKey) razao = razao.split(apiKey).join('****')
+      return e.json(res.statusCode, {
+        error:
+          razao ||
+          'Pagamento não autorizado no momento. Tente novamente ou use outra forma de pagamento.',
+        status: res.statusCode,
+      })
+    }
+
+    var data
+    try {
+      data = res.json
+    } catch (errJson2) {
+      updatePaymentStatus('failed', '')
+      reverterReserva('resposta inválida do iPag')
+      return e.json(500, {
+        error: 'Resposta inválida do gateway de pagamento. Tente novamente em instantes.',
+      })
+    }
+
+    function mapStatus(rawStatus) {
+      if (!rawStatus) return 'pending'
+      var upper = String(rawStatus).toUpperCase()
+      if (
+        upper.indexOf('APPROV') !== -1 ||
+        upper.indexOf('CAPTUR') !== -1 ||
+        upper.indexOf('PAID') !== -1
+      ) {
+        return 'paid'
+      }
+      if (
+        upper.indexOf('DENIED') !== -1 ||
+        upper.indexOf('REFUS') !== -1 ||
+        upper.indexOf('FAIL') !== -1 ||
+        upper.indexOf('CANCEL') !== -1
+      ) {
+        return 'failed'
+      }
+      return 'pending'
+    }
+
+    var ipagUuid = data.uuid || ''
+    var attributes = data.attributes || data
+    var rawStatus = ''
+    if (attributes.status && typeof attributes.status === 'object' && attributes.status.message) {
+      rawStatus = attributes.status.message
+    } else if (attributes.status != null) {
+      rawStatus = String(attributes.status)
+    }
+    var mappedStatus = mapStatus(rawStatus)
+    updatePaymentStatus(mappedStatus, ipagUuid)
+
+    var response = {
+      payment_id: paymentRecordId,
+      booking_id: bookingIdFinal,
+      slot_id: slotIdFinal,
+      amount: resultado.amount,
+      ipag_id: ipagUuid,
+      status: mappedStatus,
+    }
+
+    if (body.type === 'pix' && attributes.pix) {
+      response.pix = {
+        qrcode: attributes.pix.qrcode,
+        qrcode64: attributes.pix.qrcode64,
+        link: attributes.pix.link || attributes.link,
       }
     }
 
-    return e.json(200, {
-      ok: true,
-      booking_ids: created.map(function (c) {
-        return c.id
-      }),
-      expires_at: expiresAtIso,
-    })
+    return e.json(200, response)
   },
   $apis.requireAuth(),
 )

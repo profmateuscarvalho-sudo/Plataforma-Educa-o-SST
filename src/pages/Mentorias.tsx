@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { CheckoutModal } from '@/components/CheckoutModal'
 import { PageHeader } from '@/components/PageHeader'
 import { WaitlistModal } from '@/components/WaitlistModal'
+import { MentorshipSlotCalendar } from '@/components/mentorias/MentorshipSlotCalendar'
 import { getMentorships } from '@/services/mentorships'
 import { getMentors } from '@/services/mentors'
 import { Mentorship, Mentor } from '@/types'
@@ -11,6 +13,7 @@ import pb from '@/lib/pocketbase/client'
 import { stripHtml } from '@/lib/utils'
 import { mentorshipDiscountedPrice } from '@/lib/plan-access'
 import { useStudentAccess } from '@/hooks/use-student-access'
+import { useAuth } from '@/hooks/use-auth'
 
 const safeFileUrl = (record: any, filename?: string): string => {
   if (!filename || !record) return ''
@@ -33,6 +36,34 @@ export default function Mentorias() {
   const { hasMentorshipDiscount } = useStudentAccess()
   const showMentorshipDiscount = hasMentorshipDiscount()
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const mentorshipId = searchParams.get('mentoria')
+  const slotRetorno = searchParams.get('slot') || ''
+  const dataRetorno = searchParams.get('data') || ''
+
+  const detalhe = mentorships.find((m) => m.id === mentorshipId) || null
+  const aberto = !!detalhe
+
+  // Abre/fecha a visão de detalhe da mentoria (query ?mentoria=id), sem perder
+  // a página/scroll de onde veio.
+  const abrirDetalhe = useCallback(
+    (id: string) => {
+      const params = new URLSearchParams(searchParams)
+      params.set('mentoria', id)
+      setSearchParams(params, { replace: false })
+    },
+    [searchParams, setSearchParams],
+  )
+  const fecharDetalhe = useCallback(() => {
+    const params = new URLSearchParams(searchParams)
+    params.delete('mentoria')
+    params.delete('slot')
+    params.delete('data')
+    setSearchParams(params, { replace: false })
+  }, [searchParams, setSearchParams])
+
   useEffect(() => {
     const loadData = async () => {
       setLoading(true)
@@ -51,6 +82,33 @@ export default function Mentorias() {
     }
     loadData()
   }, [])
+
+  // PARTE 2B (próxima rodada): aqui entra a chamada real de reserva + pagamento.
+  // Chega só com usuário logado — o visitante é levado ao login/cadastro antes.
+  const reservarHorario = (mentorshipIdReserva: string, date: string, slot: string) => {
+    // Parte 2B — reserva + pagamento do slot escolhido.
+  }
+
+  // Botão "Reservar este horário" sem login: leva ao login/cadastro guardando o
+  // retorno para a MESMA mentoria com o MESMO horário pré-selecionado.
+  const irParaLoginComRetorno = (mentorshipIdReserva: string, date: string, slot: string) => {
+    const retorno =
+      `/mentorias?mentoria=${encodeURIComponent(mentorshipIdReserva)}` +
+      `&data=${encodeURIComponent(date)}&slot=${encodeURIComponent(slot)}`
+    navigate(`/login?redirect=${encodeURIComponent(retorno)}`)
+  }
+
+  const aoReservar = useCallback(
+    (id: string, date: string, slot: string) => {
+      if (!user) {
+        irParaLoginComRetorno(id, date, slot)
+        return
+      }
+      reservarHorario(id, date, slot)
+    },
+    // irParaLoginComRetorno/reservarHorario são estáveis o bastante para o fluxo
+    [user, navigate],
+  )
 
   if (loading)
     return (
@@ -76,6 +134,74 @@ export default function Mentorias() {
     )
 
   const hasMentorsOrMentorships = mentorships.length > 0 || mentors.length > 0
+
+  const preSelecionado =
+    aberto && dataRetorno && slotRetorno ? { date: dataRetorno, slot: slotRetorno } : null
+
+  if (aberto && detalhe) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F3] text-[#1C1B18] pb-24">
+        <div className="max-w-[1200px] mx-auto px-6">
+          {/* Caminho de volta para a listagem — preserva o histórico de navegação */}
+          <div className="pt-8">
+            <button
+              type="button"
+              onClick={fecharDetalhe}
+              className="text-sm font-bold text-[#173F33] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F33]"
+            >
+              ← Todas as mentorias
+            </button>
+          </div>
+
+          {/* Cabeçalho do detalhe da mentoria */}
+          <section className="mt-6 sm:mt-8">
+            <div className="bg-white rounded-[28px] border border-[#E4DED1] shadow-[0_8px_24px_rgba(28,27,24,0.04)] overflow-hidden">
+              {detalhe.mentor_photo ? (
+                <div className="aspect-[16/7] overflow-hidden bg-[#FAF8F3]">
+                  <img
+                    src={safeFileUrl(detalhe, detalhe.mentor_photo)}
+                    alt={detalhe.mentor_name}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="aspect-[16/7] bg-[#173F33] flex items-center justify-center text-[#FAF8F3]">
+                  <Users className="w-12 h-12 text-[#FDBE2D]" />
+                </div>
+              )}
+              <div className="p-6 sm:p-10">
+                <span className="label-overline">MENTORIA</span>
+                <h1 className="text-2xl sm:text-4xl font-serif font-semibold text-[#1C1B18] mt-2">
+                  {detalhe.title}
+                </h1>
+                {detalhe.mentor_name && (
+                  <p className="text-sm text-[#7F7869] mt-2 font-bold uppercase tracking-wider">
+                    Com {detalhe.mentor_name}
+                  </p>
+                )}
+                <p className="text-base sm:text-lg text-[#5F5A4F] leading-relaxed mt-4 max-w-3xl whitespace-pre-line">
+                  {detalhe.description}
+                </p>
+                {detalhe.mentor_bio && (
+                  <p className="text-sm text-[#5F5A4F] leading-relaxed mt-4 max-w-3xl">
+                    {stripHtml(detalhe.mentor_bio)}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Calendário público de slots (Parte 2A) */}
+          <MentorshipSlotCalendar
+            mentorshipId={detalhe.id}
+            precoCheio={detalhe.price || 0}
+            preSelecionado={preSelecionado}
+            onReservar={aoReservar}
+          />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF8F3] text-[#1C1B18] pb-24">
@@ -222,7 +348,7 @@ export default function Mentorias() {
                           )}
                         </div>
 
-                        <div className="pt-4 border-t border-[#E4DED1] flex items-center justify-between">
+                        <div className="pt-4 border-t border-[#E4DED1] flex items-center justify-between gap-3">
                           <div>
                             <span className="text-xs uppercase tracking-wider text-[#7F7869] block font-bold">
                               Investimento
@@ -267,12 +393,10 @@ export default function Mentorias() {
                           <Button
                             size="default"
                             className="rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none h-11 px-5"
-                            onClick={() => {
-                              setSelectedMentorship(m)
-                              setIsCheckoutOpen(true)
-                            }}
+                            onClick={() => abrirDetalhe(m.id)}
+                            aria-label={`Ver horários de ${m.title}`}
                           >
-                            <span>Agendar</span>
+                            <span>Ver horários</span>
                             <ArrowRight className="w-4 h-4 ml-1.5" />
                           </Button>
                         </div>

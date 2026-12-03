@@ -226,6 +226,10 @@ export interface MentorshipHorarios {
   mentorship_id: string
   mentor_id?: string
   session_minutes: number
+  /** Preço cheio da mentoria (fonte: mentorships.price, calculado no servidor). */
+  price: number
+  /** Preço com o desconto de 30% Prata/Ouro já aplicado (calculado no servidor). */
+  price_subscriber: number
   mes: string
   total: number
   days: MentorshipHorariosDia[]

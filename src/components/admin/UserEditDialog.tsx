@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import pb from '@/lib/pocketbase/client'
 import { User } from '@/types'
+import { getSaoPauloDateParts } from '@/lib/date-utils'
 import { getProfessionalTagOptions } from '@/services/professional-tag-options'
 import { applyUserPlan } from '@/services/users'
 import { Loader2, Save } from 'lucide-react'
@@ -53,6 +54,21 @@ const BILLING = [
   { value: 'monthly', label: 'Mensal' },
   { value: 'yearly', label: 'Anual' },
 ]
+
+const isPaidTier = (tier: string) => tier === 'prata' || tier === 'ouro'
+
+// Hoje + 1 ano no fuso de São Paulo, como data civil YYYY-MM-DD.
+const defaultContractEnd = () => {
+  const { year, month, day } = getSaoPauloDateParts()
+  let y = year + 1
+  let m = month
+  let d = day
+  // 29/02 em ano não bissexto cai para 28/02
+  if (m === 2 && d === 29 && !((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) {
+    d = 28
+  }
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
 
 export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialogProps) {
   const [name, setName] = useState('')
@@ -96,13 +112,37 @@ export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialo
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]))
   }
 
+  // Mudança de plano no admin:
+  // - Prata/Ouro: se não há data salva, pré-preenche "Acesso até" com hoje + 1 ano
+  //   (editável e obrigatório). Valor já salvo é mantido, nunca sobrescrito.
+  // - Free: limpa "Acesso até" automaticamente (contrato vai vazio ao salvar).
+  const handlePlanChange = (tier: string) => {
+    setPlanTier(tier)
+    if (isPaidTier(tier)) {
+      setContractEnd((prev) => (prev ? prev : defaultContractEnd()))
+    } else {
+      setContractEnd('')
+    }
+  }
+
   const handleSave = async () => {
     if (!user) return
+    const isPaid = isPaidTier(planTier)
+
+    // Prata/Ouro exigem uma data de "Acesso até" preenchida.
+    if (isPaid && !contractEnd) {
+      toast({
+        title: 'Preencha o campo Acesso até',
+        description: 'O plano Prata/Ouro exige uma data de validade do contrato.',
+        variant: 'destructive',
+      })
+      return
+    }
+
     setSaving(true)
     try {
-      const isPaid = planTier === 'prata' || planTier === 'ouro'
-
       // Perfil, contato e contrato: atualização direta do usuário.
+      // String vazia em contract_end_date limpa o campo no banco (Free).
       await pb.collection('users').update(user.id, {
         name,
         email,
@@ -110,7 +150,7 @@ export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialo
         professional_profile: profile || undefined,
         city,
         state,
-        contract_end_date: contractEnd || undefined,
+        contract_end_date: contractEnd,
         professional_tags: tags,
       })
 
@@ -209,7 +249,7 @@ export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialo
 
           <div className="space-y-2">
             <Label>Plano</Label>
-            <Select value={planTier} onValueChange={setPlanTier}>
+            <Select value={planTier} onValueChange={handlePlanChange}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -239,15 +279,22 @@ export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialo
             </Select>
           </div>
 
-          <div className="space-y-2 lg:col-span-2">
-            <Label htmlFor="edit-contract-end">Data de Validade</Label>
-            <Input
-              id="edit-contract-end"
-              type="date"
-              value={contractEnd}
-              onChange={(e) => setContractEnd(e.target.value)}
-            />
-          </div>
+          {isPaidTier(planTier) && (
+            <div className="space-y-2 lg:col-span-2">
+              <Label htmlFor="edit-contract-end">Acesso até *</Label>
+              <Input
+                id="edit-contract-end"
+                type="date"
+                required
+                aria-required="true"
+                value={contractEnd}
+                onChange={(e) => setContractEnd(e.target.value)}
+              />
+              <p className="text-xs text-slate-500">
+                Obrigatório para planos Prata e Ouro — define até quando o aluno tem acesso pago.
+              </p>
+            </div>
+          )}
 
           {availableTags.length > 0 && (
             <div className="space-y-2 lg:col-span-2">

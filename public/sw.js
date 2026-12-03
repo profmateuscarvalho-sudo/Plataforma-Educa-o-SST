@@ -20,7 +20,16 @@
 
 // Fallback quando aberto direto sem query (não deve acontecer: pwa.ts registra
 // sempre com ?v=). O sufixo de milissegundos garante caches únicos por sessão.
-var CACHE_VERSION = 'edu-sst-' + (self.location.search.split('v=')[1] || 'dev-' + Date.now())
+// Versão gerada no BUILD por um plugin do Vite (vite.config.ts): a cada build
+// o marcador __SW_BUILD_VERSION__ é substituído por um timestamp ISO único, e
+// a constante CACHE_VERSION muda ⇒ o navegador baixa e reinstala o worker novo
+// (mesmo sem ?v= na URL). Fallback Date.now() cobre o dev server e o caso de
+// o arquivo ser servido sem a injeção.
+var CACHE_VERSION =
+  'edu-sst-' +
+  ('__SW_BUILD_VERSION__' !== '__SW_BUILD' + '_VERSION__'
+    ? '__SW_BUILD_VERSION__'
+    : 'dev-' + Date.now())
 var SHELL_CACHE = CACHE_VERSION + '-shell'
 var ASSET_CACHE = CACHE_VERSION + '-assets'
 var READING_CACHE = CACHE_VERSION + '-reading'

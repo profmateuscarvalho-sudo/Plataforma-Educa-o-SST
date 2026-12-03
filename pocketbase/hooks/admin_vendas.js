@@ -403,54 +403,25 @@ routerAdd(
       }
       var ticket = vendasMes > 0 ? Math.round((receitaMes / vendasMes) * 100) / 100 : 0
 
-      // assinantes ativos: Prata/Ouro (planos pagos), assinatura ativa e
-      // contract_end_date futura — usuários distintos, contas Free NÃO contam
+      // assinantes ativos — regra literal do usuário: só plan_tier 'prata' ou
+      // 'ouro' com contract_end_date vigente (campo vazio ou vencido NÃO conta).
+      // Contagem no SERVIDOR (0/0 = sem paginação, retorna tudo p/ .length);
+      // o navegador nunca conta listas.
       var assinantes = 0
       try {
-        var planosPagos = $app.findRecordsByFilter(
-          'subscription_plans',
-          'price > 0 || price_yearly > 0',
+        assinantes = $app.findRecordsByFilter(
+          'users',
+          "role = 'student' && (plan_tier = 'prata' || plan_tier = 'ouro')" +
+            " && contract_end_date > '" +
+            nowIso +
+            "'",
           '',
-          500,
           0,
-        )
-        if (planosPagos.length > 0) {
-          var idsP = []
-          for (var c = 0; c < planosPagos.length; c++) idsP.push('"' + planosPagos[c].id + '"')
-          var partesP = []
-          for (var cp = 0; cp < idsP.length; cp++) partesP.push('plan = ' + idsP[cp])
-          var subs = $app.findRecordsByFilter(
-            'subscriptions',
-            "status = 'active' && (" + partesP.join(' || ') + ')',
-            '',
-            0,
-            0,
-          )
-          var vistos = {}
-          var idsAlunos = []
-          for (var d = 0; d < subs.length; d++) {
-            var su = String(subs[d].get('user') || '')
-            if (su !== '' && !vistos[su]) {
-              vistos[su] = true
-              idsAlunos.push('"' + su + '"')
-            }
-          }
-          // O parser de filtro do JSVM não tem operador "in" — usa cadeia OR.
-          var partesAlunos = []
-          for (var da = 0; da < idsAlunos.length; da++) partesAlunos.push('id = ' + idsAlunos[da])
-          assinantes = $app.findRecordsByFilter(
-            'users',
-            "role = 'student' && contract_end_date > '" +
-              nowIso +
-              "' && (" +
-              partesAlunos.join(' || ') +
-              ')',
-            '',
-            0,
-            0,
-          ).length
-        }
-      } catch (_) {}
+          0,
+        ).length
+      } catch (err) {
+        console.error('[admin_vendas] erro ao contar assinantes ativos: ' + err.message)
+      }
 
       // assinaturas vencendo em 30 dias (alunos pagos com contrato vigente)
       var em30Iso = new Date(Date.now() + 30 * 86400 * 1000).toISOString()

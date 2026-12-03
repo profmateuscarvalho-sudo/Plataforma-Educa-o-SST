@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, CalendarDays, Loader2 } from 'lucide-react'
 import { MentorshipHorarios, MentorshipHorariosDia } from '@/types'
@@ -63,7 +63,15 @@ interface MentorshipSlotCalendarProps {
   /** Pré-seleção vinda de retorno do login: "2025-12-03" | "19:00". */
   preSelecionado?: { date: string; slot: string } | null
   /** Reserva em si é a Parte 2B — chamada só com usuário logado. */
-  onReservar: (mentorshipId: string, date: string, slot: string) => void
+  onReservar: (
+    mentorshipId: string,
+    date: string,
+    slot: string,
+    price?: number,
+    priceSubscriber?: number,
+  ) => void
+  /** Mudou (ex.: 409 de reserva) → refetch dos horários do mês exibido. */
+  refetchKey?: number
 }
 
 export function MentorshipSlotCalendar({
@@ -71,9 +79,16 @@ export function MentorshipSlotCalendar({
   precoCheio,
   preSelecionado,
   onReservar,
+  refetchKey = 0,
 }: MentorshipSlotCalendarProps) {
   const { user } = useAuth()
   const { horarios, loading, error, fetchMes } = useMentorshipHorarios(mentorshipId)
+
+  // Refetch quando a chave muda (ex.: 409 — "este horário acabou de ser reservado")
+  useEffect(() => {
+    if (refetchKey > 0) fetchMes()
+    // fetchMes é estável (useCallback) e muda só com mentorshipId
+  }, [refetchKey, fetchMes])
 
   const mesExibido = horarios?.mes || mesAtualSp()
   const limiteFuturo = useMemo(
@@ -111,7 +126,11 @@ export function MentorshipSlotCalendar({
 
   const handleReservar = () => {
     if (!efetivo) return
-    onReservar(mentorshipId, efetivo.date, efetivo.slot)
+    // Preço do payload do servidor (price / price_subscriber) — nunca recalculado aqui
+    const precoServidor = temDesconto
+      ? (horarios?.price_subscriber ?? precoCheioPayload)
+      : precoCheioPayload
+    onReservar(mentorshipId, efetivo.date, efetivo.slot, precoServidor, horarios?.price_subscriber)
   }
 
   return (

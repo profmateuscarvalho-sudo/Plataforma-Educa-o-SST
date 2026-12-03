@@ -14,6 +14,7 @@ import { stripHtml } from '@/lib/utils'
 import { mentorshipDiscountedPrice } from '@/lib/plan-access'
 import { useStudentAccess } from '@/hooks/use-student-access'
 import { useAuth } from '@/hooks/use-auth'
+import { useToast } from '@/hooks/use-toast'
 
 const safeFileUrl = (record: any, filename?: string): string => {
   if (!filename || !record) return ''
@@ -31,6 +32,19 @@ export default function Mentorias() {
   const [error, setError] = useState<string | null>(null)
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
   const [selectedMentorship, setSelectedMentorship] = useState<Mentorship | null>(null)
+  // MODO RESERVA (Parte 2B): estado do checkout de reserva de slot de mentoria
+  const [reservaCheckout, setReservaCheckout] = useState<{
+    mentorshipId: string
+    date: string
+    time: string
+    price: number
+    priceSubscriber?: number
+    onConflict: () => void
+  } | null>(null)
+  const [checkoutReservaAberto, setCheckoutReservaAberto] = useState(false)
+  // Incrementado quando a rota de reserva responde 409 — o calendário recarrega
+  // os horários do mês (useMentorshipHorarios) para refletir o slot tomado.
+  const [horariosRefetchKey, setHorariosRefetchKey] = useState(0)
   const [waitlistOpen, setWaitlistOpen] = useState(false)
   // Desconto de 30% só para Prata/Ouro; a cobrança real continua no servidor (v0.0.350)
   const { hasMentorshipDiscount } = useStudentAccess()
@@ -39,6 +53,7 @@ export default function Mentorias() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { user } = useAuth()
+  const { toast } = useToast()
   const mentorshipId = searchParams.get('mentoria')
   const slotRetorno = searchParams.get('slot') || ''
   const dataRetorno = searchParams.get('data') || ''
@@ -83,10 +98,35 @@ export default function Mentorias() {
     loadData()
   }, [])
 
-  // PARTE 2B (próxima rodada): aqui entra a chamada real de reserva + pagamento.
-  // Chega só com usuário logado — o visitante é levado ao login/cadastro antes.
-  const reservarHorario = (mentorshipIdReserva: string, date: string, slot: string) => {
-    // Parte 2B — reserva + pagamento do slot escolhido.
+  // PARTE 2B: modo reserva do CheckoutModal — o POST /backend/v1/mentorias/reservar
+  // com {mentorship_id, date, time} acontece no submit do pagamento (Pix/cartão),
+  // com slot e preço resolvidos no servidor. O preço exibido vem da rota pública
+  // de horários (price / price_subscriber), nunca recalculado aqui no cliente.
+  const reservarHorario = (
+    mentorshipIdReserva: string,
+    date: string,
+    slot: string,
+    price?: number,
+    priceSubscriber?: number,
+  ) => {
+    setReservaCheckout({
+      mentorshipId: mentorshipIdReserva,
+      date,
+      time: slot,
+      price: price ?? 0,
+      priceSubscriber,
+      onConflict: () => {
+        setReservaCheckout(null)
+        setCheckoutReservaAberto(false)
+        toast({
+          title: 'Horário indisponível',
+          description: 'Este horário acabou de ser reservado. Escolha outro.',
+          variant: 'destructive',
+        })
+        setHorariosRefetchKey((k) => k + 1)
+      },
+    })
+    setCheckoutReservaAberto(true)
   }
 
   // Botão "Reservar este horário" sem login: leva ao login/cadastro guardando o
@@ -99,12 +139,12 @@ export default function Mentorias() {
   }
 
   const aoReservar = useCallback(
-    (id: string, date: string, slot: string) => {
+    (id: string, date: string, slot: string, price?: number, priceSubscriber?: number) => {
       if (!user) {
         irParaLoginComRetorno(id, date, slot)
         return
       }
-      reservarHorario(id, date, slot)
+      reservarHorario(id, date, slot, price, priceSubscriber)
     },
     // irParaLoginComRetorno/reservarHorario são estáveis o bastante para o fluxo
     [user, navigate],
@@ -197,6 +237,7 @@ export default function Mentorias() {
             precoCheio={detalhe.price || 0}
             preSelecionado={preSelecionado}
             onReservar={aoReservar}
+            refetchKey={horariosRefetchKey}
           />
         </div>
       </div>
@@ -474,6 +515,32 @@ export default function Mentorias() {
         price={selectedMentorship?.price || 0}
         mentorshipId={selectedMentorship?.id}
       />
+
+      {/* Checkout de RESERVA de slot (Parte 2B): price/price_subscriber vêm da
+          rota pública de horários — calculados no servidor, nunca no cliente. */}
+      {reservaCheckout && (
+        <CheckoutModal
+          isOpen={checkoutReservaAberto}
+          setIsOpen={setCheckoutReservaAberto}
+          itemTitle={detalhe?.title || 'Mentoria'}
+          price={
+            showMentorshipDiscount
+              ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
+              : reservaCheckout.price
+          }
+          mentorshipId={undefined}
+          reservaMentoria={{
+            mentorshipId: reservaCheckout.mentorshipId,
+            date: reservaCheckout.date,
+            time: reservaCheckout.time,
+            price: showMentorshipDiscount
+              ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
+              : reservaCheckout.price,
+            priceSubscriber: reservaCheckout.priceSubscriber,
+            onConflict: reservaCheckout.onConflict,
+          }}
+        />
+      )}
     </div>
   )
 }

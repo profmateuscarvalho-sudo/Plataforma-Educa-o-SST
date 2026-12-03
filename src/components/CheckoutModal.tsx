@@ -19,6 +19,7 @@ import {
   QrCode,
   Zap,
   Copy,
+  Clock,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import pb from '@/lib/pocketbase/client'
@@ -48,6 +49,20 @@ interface CheckoutModalProps {
   magazineId?: string
   selectedSlots?: AvailableSlot[]
   slotPrice?: number
+  /** MODO RESERVA (mentoria, Parte 2B): não usa /create-payment. No
+      submit, chama POST /backend/v1/mentorias/reservar com {mentorship_id,
+      date, time} — preço e slot resolvidos no servidor. */
+  reservaMentoria?: {
+    mentorshipId: string
+    date: string // "AAAA-MM-DD" (fuso de Brasília)
+    time: string // "HH:MM"
+    /** Preço cheio devolvido pelo servidor na rota pública de horários. */
+    price: number
+    /** Preço com desconto de assinante (price_subscriber), quando aplicável. */
+    priceSubscriber?: number
+    /** 409 da rota: horário tomado por outro usuário — o pai avisa e recarrega. */
+    onConflict?: () => void
+  }
   /** Chamado quando o pagamento é confirmado (Pix 'paid' ou cartão aprovado)
       — o pai revalida o acesso (ex.: usePurchasedMagazines) sem recarregar. */
   onPaid?: () => void
@@ -73,6 +88,7 @@ export function CheckoutModal({
   magazineId,
   selectedSlots,
   slotPrice,
+  reservaMentoria,
   onPaid,
 }: CheckoutModalProps) {
   const isModalOpen = open !== undefined ? open : isOpen || false
@@ -89,6 +105,9 @@ export function CheckoutModal({
   const slotCount = slots.length
   const hasMentorship = !!mentorshipId && slotCount > 0
   const isMagazine = !!magazineId
+  // Modo reserva: fluxo inteiramente pela rota /backend/v1/mentorias/reservar —
+  // NUNCA passa por /create-payment nem usa o tipo antigo 'mentorship'.
+  const isReserva = !!reservaMentoria
   const productType: 'course' | 'mentorship' | 'magazine' = isMagazine
     ? 'magazine'
     : hasMentorship
@@ -109,9 +128,15 @@ export function CheckoutModal({
     }
   }, [isMagazine, magazineId])
   const displayPrice = isMagazine ? (magazinePrice ?? baseDisplayPrice) : baseDisplayPrice
+  // Reserva: o preço exibido é o devolvido pelo servidor na rota de horários
+  // (price ou price_subscriber conforme o nível do usuário logado) — o cliente
+  // NUNCA recalcula o desconto de 30%; o cobrado é recalculado no servidor.
+  const displayPriceReserva = reservaMentoria
+    ? (reservaMentoria.priceSubscriber ?? reservaMentoria.price)
+    : 0
   const subtotal = hasMentorship ? (slotPrice || 0) * slotCount : displayPrice
   const discount = !isMagazine && hasMentorship && slotCount >= 2 ? subtotal * 0.2 : 0
-  const finalPrice = subtotal - discount
+  const finalPrice = isReserva ? displayPriceReserva : subtotal - discount
 
   const [payMethod, setPayMethod] = useState<'pix' | 'card'>('pix')
   const [step, setStep] = useState<PayStep>('idle')
@@ -158,7 +183,7 @@ export function CheckoutModal({
             title: 'Pagamento Pix confirmado!',
             description: isMagazine
               ? 'Sua edição da revista foi liberada. Boa leitura!'
-              : mentorshipId
+              : isReserva || mentorshipId
                 ? 'Sua mentoria foi confirmada! Você receberá um e-mail com o link de agendamento.'
                 : 'Seu curso foi liberado. Bom estudo!',
           })
@@ -182,6 +207,8 @@ export function CheckoutModal({
     onPaid,
     mentorshipId,
     toast,
+    isReserva,
+    reservaMentoria,
   ])
 
   const handleCpfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -233,17 +260,40 @@ export function CheckoutModal({
     return payload
   }
 
+  // MODO RESERVA (Parte 2B): payload exclusivo da rota /mentorias/reservar —
+  // {mentorship_id, date, time}; o slot e o preço são resolvidos no servidor.
+  const buildPayloadReserva = (rawCpf: string) => {
+    const cleanCpf = sanitizeCpf(rawCpf)
+    return {
+      mentorship_id: reservaMentoria!.mentorshipId,
+      date: reservaMentoria!.date,
+      time: reservaMentoria!.time,
+      type: payMethod,
+      customer: {
+        name: user?.name || user?.email || '',
+        cpf_cnpj: cleanCpf,
+        email: user?.email,
+        phone: user?.phone || '',
+      },
+    }
+  }
+
   const handlePixPay = async (rawCpf: string) => {
-    const payload = buildPayload(rawCpf)
+    const payload = isReserva ? buildPayloadReserva(rawCpf) : buildPayload(rawCpf)
     setStep('paying')
     try {
-      const response = await pb.send('/backend/v1/create-payment', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        headers: { 'Content-Type': 'application/json' },
-      })
-      if (response && response.pix && response.payment_id) {
-        setActivePaymentId(response.payment_id)
+      const response = await pb.send(
+        isReserva ? '/backend/v1/mentorias/reservar' : '/backend/v1/create-payment',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
+      if (response && response.pix && (response.payment_id || response.booking_id)) {
+        // Reserva: o QR fica ativo enquanto o booking de 30 min existir — o polling
+        // abaixo usa o id devolvido (payment_id, ou booking_id no modo reserva).
+        setActivePaymentId(response.payment_id || response.booking_id)
         setPixData(response.pix)
         toast({
           title: 'QR Code gerado!',
@@ -318,7 +368,9 @@ export function CheckoutModal({
       return
     }
 
-    const payload = buildPayload(rawCpf)
+    const payload: Record<string, any> = isReserva
+      ? buildPayloadReserva(rawCpf)
+      : buildPayload(rawCpf)
     payload.card = {
       token,
       method: detectCardBrand(cardNumber),
@@ -327,14 +379,17 @@ export function CheckoutModal({
 
     setStep('paying')
     try {
-      const response = await pb.send('/backend/v1/ipag/pay', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        headers: { 'Content-Type': 'application/json' },
-      })
-      if (response && response.status === 'approved') {
-        await refreshUser()
-        onPaid?.()
+      const response = await pb.send(
+        isReserva ? '/backend/v1/mentorias/reservar' : '/backend/v1/ipag/pay',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
+      if (response && (response.status === 'approved' || response.status === 'paid')) {
+        if (isReserva) onPaid?.()
+        else await refreshUser()
         setIsSuccess(true)
         toast({ title: 'Pagamento processado com sucesso!' })
       } else {
@@ -346,6 +401,12 @@ export function CheckoutModal({
         })
       }
     } catch (err: any) {
+      // 409 na rota de reserva: o horário foi tomado por outro usuário.
+      if (isReserva && (err?.status === 409 || err?.response?.status === 409)) {
+        handleOpenChange(false)
+        reservaMentoria?.onConflict?.()
+        return
+      }
       const refusalStatus = err?.status ?? err?.response?.status ?? err?.data?.code
       if (refusalStatus === 402) {
         // Razão real devolvida pelo iPag (repassada pelo hook)
@@ -404,11 +465,13 @@ export function CheckoutModal({
         {isSuccess ? (
           <div className="py-12 flex flex-col items-center justify-center text-center space-y-4 animate-fade-in">
             <CheckCircle2 className="w-16 h-16 text-emerald-500" />
-            <DialogTitle className="text-2xl">Compra Aprovada!</DialogTitle>
+            <DialogTitle className="text-2xl">
+              {isReserva ? 'Reserva Aprovada!' : 'Compra Aprovada!'}
+            </DialogTitle>
             <p className="text-muted-foreground">
               {isMagazine
                 ? 'Sua edição da revista foi liberada. Boa leitura!'
-                : mentorshipId
+                : isReserva || mentorshipId
                   ? 'Sua mentoria foi confirmada! Você receberá um e-mail com o link de agendamento em instantes.'
                   : 'Sua compra foi concluída com sucesso e o curso já está liberado.'}
             </p>
@@ -460,13 +523,45 @@ export function CheckoutModal({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Finalizar Compra</DialogTitle>
+              <DialogTitle>{isReserva ? 'Reservar horário' : 'Finalizar Compra'}</DialogTitle>
               <DialogDescription>
-                Você está adquirindo:{' '}
-                <span className="font-semibold text-foreground">{displayTitle}</span>
+                {isReserva ? (
+                  <>
+                    Reservando:{' '}
+                    <span className="font-semibold text-foreground">{displayTitle}</span> ·{' '}
+                    <span className="font-semibold text-foreground">
+                      {reservaMentoria?.date
+                        ? `${reservaMentoria.date.split('-')[2]}/${reservaMentoria.date.split('-')[1]}/${reservaMentoria.date.split('-')[0]}`
+                        : ''}{' '}
+                      às {reservaMentoria?.time || ''}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Você está adquirindo:{' '}
+                    <span className="font-semibold text-foreground">{displayTitle}</span>
+                  </>
+                )}
               </DialogDescription>
             </DialogHeader>
+            {isReserva && (
+              <p
+                className="flex items-start gap-2 text-xs font-semibold text-[#173F33] bg-[#FDBE2D]/15 border border-[#FDBE2D]/40 rounded-lg px-3 py-2"
+                role="status"
+              >
+                <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                Horário reservado por 30 minutos até a confirmação do pagamento
+              </p>
+            )}
             <div className="py-4">
+              {isReserva && displayPriceReserva > 0 && (
+                <div className="mb-6 text-center bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
+                  <p className="text-sm text-muted-foreground font-medium">Total a pagar</p>
+                  <p className="text-3xl font-bold text-primary">
+                    {formatCurrency(displayPriceReserva)}
+                  </p>
+                </div>
+              )}
               {hasMentorship && (
                 <div className="mb-4 space-y-1.5 text-sm bg-slate-50 p-3 rounded-lg border border-slate-100">
                   <div className="flex justify-between text-slate-600">

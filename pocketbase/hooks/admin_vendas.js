@@ -610,8 +610,176 @@ routerAdd(
       }
       return e.json(200, { ok: true, email: email })
     } catch (err) {
-      $app.logger().error('admin_vendas: falha no reenvio de e-mail', 'error', err.message)
+      // console.* é o que aparece no stream de hooks (não $app.logger())
+      console.error('admin_vendas/resend-email: falha:', err && err.message ? err.message : err)
       return e.json(500, { error: 'Erro ao reenviar e-mail de confirmação' })
+    }
+  },
+  $apis.requireAuth(),
+)
+
+// ---------------------------------------------------------------------------
+// GET /backend/v1/admin/vendas/assinaturas — aba "Assinaturas" (Parte B):
+// assinantes Prata/Ouro com plano, forma de pagamento, início, "Acesso até"
+// (contract_end_date), dias restantes e status calculado
+// (ativa / vence_30 / vencida). Paginado NO SERVIDOR (50/página); filtros:
+// status=ativa|vence_30|vencida, search (nome/e-mail), page.
+// Lógica toda INLINE no callback (convenção JSVM — sem top-level).
+// ---------------------------------------------------------------------------
+routerAdd(
+  'GET',
+  '/backend/v1/admin/vendas/assinaturas',
+  (e) => {
+    if (!e.auth || e.auth.getString('role') !== 'admin') {
+      return e.forbiddenError('Acesso restrito a administradores')
+    }
+    try {
+      var q = e.request.url.query()
+      var page = parseInt(q.get('page') || '1', 10)
+      var perPage = parseInt(q.get('per_page') || '50', 10)
+      if (isNaN(page) || page < 1) page = 1
+      if (isNaN(perPage) || perPage < 1 || perPage > 200) perPage = 50
+      var statusF = String(q.get('status') || '').trim()
+      var search = String(q.get('search') || '')
+        .trim()
+        .replace(/["\\]/g, '')
+
+      // Datas civis (AAAA-MM-DD) no relógio de SP — a coleção guarda a data
+      // civil de SP em contract_end_date (padrão da v0.0.416).
+      function civilSP(offsetDias) {
+        return new Date(Date.now() - 3 * 3600 * 1000 + (offsetDias || 0) * 86400 * 1000)
+          .toISOString()
+          .slice(0, 10)
+      }
+      function diasRestantes(dataCivil) {
+        if (!/^\d{4}-\d{2}-\d{2}/.test(dataCivil || '')) return null
+        var fim = Date.parse(dataCivil.slice(0, 10) + 'T00:00:00Z')
+        var hojeMs = Date.parse(civilSP(0) + 'T00:00:00Z')
+        if (isNaN(fim) || isNaN(hojeMs)) return null
+        return Math.ceil((fim - hojeMs) / 86400000)
+      }
+      function statusCalculado(dataCivil) {
+        var d = diasRestantes(dataCivil)
+        if (d === null || d < 0) return 'vencida'
+        if (d <= 30) return 'vence_30'
+        return 'ativa'
+      }
+      function formaLabel(n) {
+        var x = Number(n || 0)
+        return x > 1 ? 'Cartão ' + x + 'x' : 'Pix'
+      }
+      function dataBRiso(iso) {
+        if (!iso) return ''
+        var ms = Date.parse(iso)
+        if (isNaN(ms)) return ''
+        return new Date(ms + 3 * 3600 * 1000).toISOString().slice(0, 10)
+      }
+
+      var hoje = civilSP(0)
+      var em31 = civilSP(31) // limite do status "ativa" (dias restantes >= 31)
+
+      var partes = ["role = 'student'", "(plan_tier = 'prata' || plan_tier = 'ouro')"]
+      if (search !== '') {
+        partes.push('(name ~ "' + search + '" || email ~ "' + search + '")')
+      }
+      if (statusF === 'ativa') {
+        partes.push("contract_end_date >= '" + em31 + "'")
+      } else if (statusF === 'vence_30') {
+        partes.push("contract_end_date >= '" + hoje + "' && contract_end_date < '" + em31 + "'")
+      } else if (statusF === 'vencida') {
+        partes.push("contract_end_date < '" + hoje + "'")
+      }
+      var filtro = partes.join(' && ')
+
+      // countRecords(col, string) lança TypeError no JSVM; contagem paginada
+      // com o MESMO filtro das linhas.
+      var total = 0
+      for (;;) {
+        var pgTotal = $app.findRecordsByFilter('users', filtro, '-created', 500, total)
+        total += pgTotal.length
+        if (pgTotal.length < 500) break
+      }
+      var registros = $app.findRecordsByFilter(
+        'users',
+        filtro,
+        'contract_end_date', // vencendo primeiro
+        perPage,
+        (page - 1) * perPage,
+      )
+
+      // Forma de pagamento + início: UMA consulta em lote dos pagamentos de
+      // assinatura pagos dos usuários DA PÁGINA (nunca por linha). Pagamento
+      // mais antigo define o início da relação; o mais recente, a forma.
+      var infoPorUser = {}
+      if (registros.length > 0) {
+        var partesU = []
+        for (var iu = 0; iu < registros.length; iu++) {
+          partesU.push('user = "' + registros[iu].id + '"')
+        }
+        var off = 0
+        for (;;) {
+          var pgP = $app.findRecordsByFilter(
+            'payments',
+            "product_type = 'subscription' && status = 'paid' && (" + partesU.join(' || ') + ')',
+            'created',
+            500,
+            off,
+          )
+          for (var ip = 0; ip < pgP.length; ip++) {
+            var uidP = String(pgP[ip].get('user') || '')
+            if (uidP === '') continue
+            var criado = dataBRiso(pgP[ip].getString('created'))
+            if (!infoPorUser[uidP]) {
+              infoPorUser[uidP] = {
+                inicio: criado,
+                installments: Number(pgP[ip].get('installments') || 0),
+              }
+            } else {
+              if (
+                criado !== '' &&
+                (infoPorUser[uidP].inicio === '' || criado < infoPorUser[uidP].inicio)
+              ) {
+                infoPorUser[uidP].inicio = criado
+              }
+              infoPorUser[uidP].installments = Number(pgP[ip].get('installments') || 0)
+            }
+          }
+          if (pgP.length < 500) break
+          off += 500
+        }
+      }
+
+      var items = []
+      for (var k = 0; k < registros.length; k++) {
+        var r = registros[k]
+        var ce = r.getString('contract_end_date')
+        var temData = /^\d{4}-\d{2}-\d{2}/.test(ce || '')
+        var dias = diasRestantes(ce)
+        var tier = r.getString('plan_tier')
+        var info = infoPorUser[r.id] || null
+        items.push({
+          id: r.id,
+          nome: r.getString('name'),
+          email: r.getString('email'),
+          plano: tier === 'ouro' ? 'Ouro' : 'Prata',
+          forma: info ? formaLabel(info.installments) : '—',
+          inicio: info && info.inicio !== '' ? info.inicio : '',
+          acesso_ate: temData ? ce.slice(0, 10) : '',
+          dias_restantes: temData && dias !== null ? dias : null,
+          status: statusCalculado(ce),
+        })
+      }
+
+      return e.json(200, {
+        page: page,
+        per_page: perPage,
+        totalItems: total,
+        totalPages: Math.max(1, Math.ceil(total / perPage)),
+        items: items,
+      })
+    } catch (err) {
+      console.error('admin_vendas/assinaturas: falha:', err && err.message ? err.message : err)
+      return e.json(500, { error: 'Erro ao carregar assinaturas' })
     }
   },
   $apis.requireAuth(),

@@ -35,7 +35,12 @@ onRecordAfterUpdateSuccess((e) => {
     userEmail = user.getString('email')
     userName = user.getString('name')
   } catch (err) {
-    $app.logger().error('Failed to fetch user for payment email', 'error', err.message)
+    console.error(
+      '[on-subscription-payment] usuário não encontrado payment=' +
+        e.record.id +
+        ': ' +
+        err.message,
+    )
     return e.next()
   }
 
@@ -69,19 +74,14 @@ onRecordAfterUpdateSuccess((e) => {
   }
 
   if (!planIdentified) {
-    $app
-      .logger()
-      .error(
-        'plano nao identificado - verificacao manual necessaria',
-        'paymentId',
-        e.record.id,
-        'userId',
-        userId,
-        'planId',
-        planId || 'null',
-        'hook',
-        'on_subscription_payment',
-      )
+    console.error(
+      '[on-subscription-payment] plano não identificado — verificação manual necessária payment=' +
+        e.record.id +
+        ' userId=' +
+        userId +
+        ' planId=' +
+        (planId || 'null'),
+    )
 
     try {
       var failLogsCol = $app.findCollectionByNameOrId('email_logs')
@@ -97,7 +97,9 @@ onRecordAfterUpdateSuccess((e) => {
       failLogRecord.set('user', userId)
       $app.save(failLogRecord)
     } catch (logErr) {
-      $app.logger().error('Failed to log plan identification failure', 'error', logErr.message)
+      console.error(
+        '[on-subscription-payment] falha ao gravar email_log do erro: ' + logErr.message,
+      )
     }
 
     return e.next()
@@ -163,9 +165,12 @@ onRecordAfterUpdateSuccess((e) => {
         $app.save(newSub)
       }
     } catch (subErr) {
-      $app
-        .logger()
-        .error('Failed to locate or create/update active subscription', 'error', subErr.message)
+      console.error(
+        '[on-subscription-payment] falha ao localizar/criar assinatura ativa payment=' +
+          e.record.id +
+          ': ' +
+          subErr.message,
+      )
     }
 
     $app
@@ -217,11 +222,16 @@ onRecordAfterUpdateSuccess((e) => {
           $app.logger().info('Subscriber synced to Brevo List 7 on payment', 'email', userEmail)
         }
       } catch (err) {
-        $app.logger().error('Failed to sync subscriber to Brevo List 7', 'error', err.message)
+        console.error(
+          '[on-subscription-payment] falha no sync Brevo lista 7 payment=' +
+            e.record.id +
+            ': ' +
+            err.message,
+        )
       }
     }
   } catch (err) {
-    $app.logger().error('Subscription activation failed', 'error', err.message)
+    console.error('[on-subscription-payment] falha na ativação da assinatura: ' + err.message)
   }
 
   return e.next()

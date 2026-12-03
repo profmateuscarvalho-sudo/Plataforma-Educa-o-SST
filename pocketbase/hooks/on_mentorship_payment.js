@@ -17,9 +17,8 @@
 // existe segundo e-mail para a mesma compra.
 //
 // CONVENÇÃO JSVM: toda a lógica fica INLINE dentro de cada callback — funções
-// e consts de top-level não são visíveis dentro dos callbacks da JSVM.
-
-var ADMIN_SALE_EMAIL = 'mateus@educacaosst.com.br'
+// e consts de top-level não são visíveis dentro dos callbacks da JSVM
+// (Hook scoping error: declaração top-level referenciada dentro de callback).
 
 onRecordAfterCreateSuccess((e) => {
   try {
@@ -189,6 +188,7 @@ onRecordAfterCreateSuccess((e) => {
 }, 'payments')
 
 onRecordAfterUpdateSuccess((e) => {
+  var ADMIN_SALE_EMAIL = 'mateus@educacaosst.com.br' // inline por callback (JSVM)
   try {
     var rec2 = e.record
     if (rec2.get('product_type') !== 'mentorship') return

@@ -26,6 +26,7 @@ import { getProfessionalTagOptions } from '@/services/professional-tag-options'
 import { applyUserPlan } from '@/services/users'
 import { Loader2, Save } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import AlunoComprasSection from '@/components/admin/AlunoComprasSection'
 
 interface UserEditDialogProps {
   user: User | null
@@ -318,6 +319,8 @@ export function UserEditDialog({ user, open, setOpen, onSuccess }: UserEditDialo
               </div>
             </div>
           )}
+          {/* Histórico de pagamentos do aluno (rota server-side admin_students.js) */}
+          {user?.id && <AlunoComprasSection alunoId={user.id} />}
         </div>
 
         <DialogFooter>

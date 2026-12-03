@@ -15,7 +15,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Loader2, Search, DollarSign, TrendingUp, Receipt, Clock, AlertCircle } from 'lucide-react'
+import {
+  Loader2,
+  Search,
+  DollarSign,
+  TrendingUp,
+  Receipt,
+  Clock,
+  AlertCircle,
+  Download,
+} from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import {
   getVendas,

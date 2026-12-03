@@ -158,23 +158,15 @@ routerAdd(
             produto = 'Mentoria'
           }
         } else if (tipo === 'subscription') {
-          var tier = r.getString('plan_tier')
-          produto = tier === 'ouro' ? 'Plano Ouro' : tier === 'prata' ? 'Plano Prata' : 'Assinatura'
+          // payments não tem plan_tier/plan name resolúvel — fica o genérico.
+          produto = 'Assinatura'
         }
         if (produto === '') produto = tipo
 
-        var forma = ''
+        // payments NÃO tem campo de forma de pagamento (nem payment_method);
+        // convenção do admin_vendas.js: installments > 1 ⇒ "Cartão Nx", senão Pix.
         var nParc = Number(r.get('installments') || 0)
-        var metodo = r.getString('payment_method')
-        if (metodo === 'credit_card' || nParc > 1) {
-          forma = 'Cartão' + (nParc > 1 ? ' ' + nParc + 'x' : '')
-        } else if (metodo === 'pix') {
-          forma = 'Pix'
-        } else if (metodo === 'bank_slip') {
-          forma = 'Boleto'
-        } else if (metodo !== '') {
-          forma = metodo
-        }
+        var forma = nParc > 1 ? 'Cartão ' + nParc + 'x' : 'Pix'
 
         var valor = Number(r.get('amount') || 0)
 

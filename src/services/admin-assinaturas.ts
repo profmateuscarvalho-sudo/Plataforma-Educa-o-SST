@@ -61,10 +61,10 @@ export async function getAssinaturas(
 // ---------------------------------------------------------------------------
 export interface AlunoCompraItem {
   id: string
-  created: string
+  data: string
   produto_tipo: string
   produto_nome: string
-  amount: number
+  valor: number
   forma: string
   status: string
 }

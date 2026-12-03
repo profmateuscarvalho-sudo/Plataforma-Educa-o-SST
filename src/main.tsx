@@ -6,10 +6,16 @@ import './app.css'
 import './i18n'
 
 import { registerAppServiceWorker } from './lib/pwa'
+import { installAuthInterceptor } from './lib/auth-guard'
 
 // PWA manifest / theme-color / apple-touch-icon are declared in index.html.
 // Registra o Service Worker (com checagem de preview/iframe e controle de atualização).
 registerAppServiceWorker()
+
+// Guarda de sessão (fora de src/lib/pocketbase/ — a plataforma regenera a pasta):
+// tenta authRefresh ao carregar; em 401 de rota protegida, tenta authRefresh e,
+// se falhar, limpa a sessão e manda para /login?redirect=<página atual>.
+installAuthInterceptor()
 
 // @skip-protected: Do not remove. Required for React rendering.
 createRoot(document.getElementById('root')!).render(<App />)

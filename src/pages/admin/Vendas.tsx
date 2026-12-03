@@ -24,6 +24,7 @@ import {
   Clock,
   AlertCircle,
   Download,
+  AlertTriangle,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -148,6 +149,9 @@ export default function AdminVendas() {
   const [totalItems, setTotalItems] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
+  // Erro da chamada: exibido na tela — nunca números zerados com falha oculta.
+  const [erro, setErro] = useState<string | null>(null)
+  const [sessaoExpirada, setSessaoExpirada] = useState(false)
 
   // ---- detalhe ----
   const [detalheAberto, setDetalheAberto] = useState(false)
@@ -172,6 +176,8 @@ export default function AdminVendas() {
   const carregar = useCallback(
     (f: VendasFiltros) => {
       setLoading(true)
+      setErro(null)
+      setSessaoExpirada(false)
       getVendas(f)
         .then((res) => {
           setItems(res.items || [])
@@ -179,11 +185,24 @@ export default function AdminVendas() {
           setTotalItems(res.totalItems || 0)
           setTotalPages(Math.max(1, res.totalPages || 1))
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           console.error(err)
+          const status =
+            typeof err === 'object' && err !== null && 'status' in err
+              ? (err as { status?: number }).status
+              : undefined
+          const expirada = status === 401
+          if (expirada) setSessaoExpirada(true)
+          setErro(
+            expirada
+              ? 'Sua sessão expirou. Entre novamente.'
+              : err instanceof Error && err.message
+                ? err.message
+                : 'Não foi possível carregar as vendas. Tente novamente.',
+          )
           toast({
             title: 'Erro ao carregar vendas',
-            description: err instanceof Error ? err.message : 'Tente novamente.',
+            description: expirada ? 'Sua sessão expirou. Entre novamente.' : 'Tente novamente.',
             variant: 'destructive',
           })
         })
@@ -257,6 +276,33 @@ export default function AdminVendas() {
           <TabsTrigger value="assinaturas">Assinaturas</TabsTrigger>
         </TabsList>
         <TabsContent value="vendas" className="space-y-6 mt-4">
+          {/* Erro (ex.: 401 de sessão expirada): visível na tela, nunca zeros. */}
+          {erro && (
+            <Card className="border-destructive/40 bg-destructive/5">
+              <CardContent className="p-4 flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-destructive shrink-0 mt-0.5" aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-destructive">{erro}</p>
+                  {sessaoExpirada && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-2"
+                      onClick={() => {
+                        const atual = window.location.pathname + window.location.search
+                        window.location.assign(
+                          '/login?redirect=' + encodeURIComponent(atual) + '&expired=1',
+                        )
+                      }}
+                    >
+                      Entrar novamente
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Cards do topo */}
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
             <CardTopo

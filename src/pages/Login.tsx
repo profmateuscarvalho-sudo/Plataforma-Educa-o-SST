@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/hooks/use-auth'
@@ -19,12 +19,25 @@ export default function Login() {
   const [pass, setPass] = useState('')
   const [loading, setLoading] = useState(false)
   const redirectTo = searchParams.get('redirect')
+  // Guarda de sessão (src/lib/auth-guard.ts): redireciona para cá com
+  // ?expired=1 quando o token expirou e o authRefresh não conseguiu renovar.
+  const sessaoExpirou = searchParams.get('expired') === '1'
 
   // Repassa a origem (?redirect=) para o cadastro, para que a volta pós-login
   // seja mantida também no fluxo de criar conta.
   const registerHref = redirectTo
     ? `/register?redirect=${encodeURIComponent(redirectTo)}`
     : '/register'
+
+  // Mostra o aviso de sessão expirada uma única vez, ao montar a tela.
+  useEffect(() => {
+    if (sessaoExpirou) {
+      toast({
+        title: 'Sua sessão expirou. Entre novamente.',
+        variant: 'destructive',
+      })
+    }
+  }, [sessaoExpirou])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -12,6 +12,7 @@ import { Star, AlertCircle, Users, ArrowRight } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { stripHtml } from '@/lib/utils'
 import { mentorshipDiscountedPrice } from '@/lib/plan-access'
+import { formatBRL } from '@/lib/pricing'
 import { useStudentAccess } from '@/hooks/use-student-access'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
@@ -85,8 +86,11 @@ export default function Mentorias() {
       setError(null)
       try {
         const [msRes, mtsRes] = await Promise.allSettled([getMentorships(), getMentors()])
-        if (msRes.status === 'fulfilled') setMentorships(msRes.value)
-        if (mtsRes.status === 'fulfilled') setMentors(mtsRes.value)
+        // Registros de teste ("QA", "TESTE", "[TESTE]") não aparecem na listagem pública.
+        const isTeste = (t?: string) => /(\bqa\b|\bteste\b|\[teste\])/i.test(t || '')
+        if (msRes.status === 'fulfilled')
+          setMentorships(msRes.value.filter((m) => !isTeste(m.title)))
+        if (mtsRes.status === 'fulfilled') setMentors(mtsRes.value.filter((x) => !isTeste(x.name)))
         if (msRes.status === 'rejected' && mtsRes.status === 'rejected')
           setError('Não foi possível carregar as mentorias. Tente novamente mais tarde.')
       } catch {
@@ -402,13 +406,12 @@ export default function Mentorias() {
                                     currency: 'BRL',
                                   }).format(m.price || 0)}
                                 </span>
-                                <span className="font-bold text-lg sm:text-xl text-[#173F33]">
-                                  {new Intl.NumberFormat('pt-BR', {
-                                    style: 'currency',
-                                    currency: 'BRL',
-                                  }).format(mentorshipDiscountedPrice(m.price || 0))}
-                                  <span className="ml-2 align-middle text-[10px] font-bold uppercase tracking-wider text-[#173F33] bg-[#FDBE2D]/20 px-2 py-0.5 rounded-full">
-                                    30% off
+                                <span className="flex items-center flex-wrap gap-2">
+                                  <span className="font-bold text-lg sm:text-xl text-[#173F33]">
+                                    {formatBRL(mentorshipDiscountedPrice(m.price || 0))}
+                                  </span>
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#173F33] bg-[#FDBE2D]/20 px-2 py-0.5 rounded-full">
+                                    30% OFF para assinantes
                                   </span>
                                 </span>
                               </div>

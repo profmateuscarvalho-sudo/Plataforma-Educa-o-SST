@@ -156,9 +156,11 @@ export function MentorshipSlotCalendar({
                 <span className="block text-sm text-[#7F7869] line-through">
                   {formatBRL(precoCheioPayload)}
                 </span>
-                <span className="font-bold text-lg sm:text-xl text-[#173F33]">
-                  {formatBRL(precoExibido)}
-                  <span className="ml-2 align-middle text-[10px] font-bold uppercase tracking-wider text-[#173F33] bg-[#FDBE2D]/20 px-2 py-0.5 rounded-full">
+                <span className="flex items-center flex-wrap gap-2">
+                  <span className="font-bold text-lg sm:text-xl text-[#173F33]">
+                    {formatBRL(precoExibido)}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#173F33] bg-[#FDBE2D]/20 px-2 py-0.5 rounded-full">
                     desconto de assinante
                   </span>
                 </span>

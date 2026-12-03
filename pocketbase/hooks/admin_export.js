@@ -5,6 +5,7 @@
 //   GET /backend/v1/admin/export/leads?search=&from=&to=
 //   GET /backend/v1/admin/export/students?search=
 //   GET /backend/v1/admin/export/payments?status=&from=&to=
+//   GET /backend/v1/admin/export/assinaturas?status=&search=   (Parte B)
 //
 // Todas devolvem o CSV da BASE INTEIRA aplicando os filtros de busca ativos
 // (query params), paginando no servidor em lotes de 500 — o navegador nunca
@@ -34,7 +35,7 @@ routerAdd(
     }
 
     var tipo = String(e.request.pathValue('tipo') || '').trim()
-    if (tipo !== 'leads' && tipo !== 'students' && tipo !== 'payments') {
+    if (tipo !== 'leads' && tipo !== 'students' && tipo !== 'payments' && tipo !== 'assinaturas') {
       return e.json(404, { error: 'Exportação desconhecida' })
     }
 
@@ -294,9 +295,150 @@ routerAdd(
         )
       }
 
+      // =============== ASSINATURAS (Parte B) ===============
+      // Mesmos critérios da rota GET /backend/v1/admin/vendas/assinaturas:
+      // alunos Prata/Ouro, status ativa|vence_30|vencida por contract_end_date
+      // (data civil SP), forma de pagamento e início derivados dos pagamentos
+      // de assinatura pagos do usuário (o mais antigo = início).
+      if (tipo === 'assinaturas') {
+        var hojeA = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)
+        var em31A = new Date(Date.now() - 3 * 3600 * 1000 + 31 * 86400000)
+          .toISOString()
+          .slice(0, 10)
+
+        var partesA = ["role = 'student'", "(plan_tier = 'prata' || plan_tier = 'ouro')"]
+        if (search !== '') {
+          partesA.push('(name ~ "' + search + '" || email ~ "' + search + '")')
+        }
+        if (statusF === 'ativa') {
+          partesA.push("contract_end_date >= '" + em31A + "'")
+        } else if (statusF === 'vence_30') {
+          partesA.push(
+            "contract_end_date >= '" + hojeA + "' && contract_end_date < '" + em31A + "'",
+          )
+        } else if (statusF === 'vencida') {
+          partesA.push("contract_end_date < '" + hojeA + "'")
+        }
+        var filtroA = partesA.join(' && ')
+
+        function diasRestantesA(dataCivil) {
+          if (!/^\d{4}-\d{2}-\d{2}/.test(dataCivil || '')) return ''
+          var fim = Date.parse(dataCivil.slice(0, 10) + 'T00:00:00Z')
+          var hojeMs = Date.parse(hojeA + 'T00:00:00Z')
+          if (isNaN(fim) || isNaN(hojeMs)) return ''
+          return String(Math.ceil((fim - hojeMs) / 86400000))
+        }
+
+        linhas.push(
+          csvRow([
+            'Nome',
+            'E-mail',
+            'Plano',
+            'Forma de pagamento',
+            'Início',
+            'Acesso até',
+            'Dias restantes',
+            'Status',
+          ]),
+        )
+
+        // base inteira, em lotes de 500
+        var offA = 0
+        var totalA = 0
+        for (;;) {
+          var paginaA = $app.findRecordsByFilter(
+            'users',
+            filtroA,
+            'contract_end_date', // vencendo primeiro, igual à listagem
+            LOTE,
+            offA,
+          )
+          if (paginaA.length > 0) {
+            // forma + início em lote: pagamentos de assinatura pagos dos
+            // usuários DESTE LOTE (nunca consulta por linha)
+            var partesUa = []
+            for (var ua = 0; ua < paginaA.length; ua++)
+              partesUa.push('user = "' + paginaA[ua].id + '"')
+            var infoA = {}
+            var offPa = 0
+            for (;;) {
+              var pgPa = $app.findRecordsByFilter(
+                'payments',
+                "product_type = 'subscription' && status = 'paid' && (" +
+                  partesUa.join(' || ') +
+                  ')',
+                'created',
+                LOTE,
+                offPa,
+              )
+              for (var pa = 0; pa < pgPa.length; pa++) {
+                var uidPa = String(pgPa[pa].get('user') || '')
+                if (uidPa === '') continue
+                var criadoA = dataBR(pgPa[pa].getString('created')).slice(0, 10)
+                if (!infoA[uidPa]) {
+                  infoA[uidPa] = {
+                    inicio: criadoA,
+                    inst: Number(pgPa[pa].get('installments') || 0),
+                  }
+                } else {
+                  if (
+                    criadoA !== '' &&
+                    (infoA[uidPa].inicio === '' || criadoA < infoA[uidPa].inicio)
+                  ) {
+                    infoA[uidPa].inicio = criadoA
+                  }
+                  infoA[uidPa].inst = Number(pgPa[pa].get('installments') || 0)
+                }
+              }
+              if (pgPa.length < LOTE) break
+              offPa += LOTE
+            }
+
+            for (var ja = 0; ja < paginaA.length; ja++) {
+              var ua2 = paginaA[ja]
+              var ceA = ua2.getString('contract_end_date')
+              var temDataA = /^\d{4}-\d{2}-\d{2}/.test(ceA || '')
+              var diasA = diasRestantesA(ceA)
+              var diasNumA = diasA === '' ? -1 : Number(diasA)
+              var statusA =
+                diasA === '' || diasNumA < 0
+                  ? 'Vencida'
+                  : diasNumA <= 30
+                    ? 'Vence em 30 dias'
+                    : 'Ativa'
+              var infoUA = infoA[ua2.id] || null
+              var formaA = ''
+              if (infoUA) {
+                var nA = Number(infoUA.inst || 0)
+                formaA = nA > 1 ? 'Cartão ' + nA + 'x' : 'Pix'
+              }
+              linhas.push(
+                csvRow([
+                  ua2.getString('name'),
+                  ua2.getString('email'),
+                  ua2.getString('plan_tier') === 'ouro' ? 'Ouro' : 'Prata',
+                  formaA,
+                  infoUA ? infoUA.inicio : '',
+                  temDataA ? ceA.slice(0, 10) : '',
+                  diasA,
+                  statusA,
+                ]),
+              )
+            }
+          }
+          totalA += paginaA.length
+          if (paginaA.length < LOTE || totalA >= MAX_REGISTROS) break
+          offA += LOTE
+        }
+        return montaResposta(
+          linhas.join('\n'),
+          'assinaturas_export_' + new Date().toISOString().slice(0, 10) + '.csv',
+        )
+      }
+
       return e.json(404, { error: 'Exportação desconhecida' })
     } catch (err) {
-      console.log('[admin_export] erro ' + tipo + ': ' + err)
+      console.error('[admin_export] erro ' + tipo + ':', err && err.message ? err.message : err)
       return e.json(500, { error: 'Erro ao gerar exportação' })
     }
   },

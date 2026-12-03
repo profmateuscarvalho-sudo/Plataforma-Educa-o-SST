@@ -1,3 +1,19 @@
+// Ativação de assinatura quando um pagamento fica 'paid'.
+//
+// ANTI-DUPLICAÇÃO (v0.0.421): a confirmação ao comprador ("Pagamento Confirmado")
+// e o aviso "Nova venda" ao admin são ENVIADOS APENAS pelo ipag_webhook.js
+// (v0.0.420), que também grava os email_logs correspondentes. Este hook NÃO
+// envia nenhum e-mail — ele só:
+//   1. reflete plan_tier/subscription_billing no usuário;
+//   2. ativa (ou cria) a assinatura;
+//   3. sincroniza o contato na lista 7 da Brevo.
+//
+// REGRA (v0.0.416): este hook secundário NÃO é escritor da contract_end_date —
+// a extensão do contrato é EXCLUSIVA do webhook iPag (pagamento confirmado),
+// que cobre idempotência (alreadyPaid + guard claim) e a regra de renovação.
+//
+// CONVENÇÃO JSVM: toda a lógica fica INLINE dentro do callback.
+
 onRecordAfterUpdateSuccess((e) => {
   var newStatus = e.record.getString('status')
   var oldStatus = e.record.original().getString('status')
@@ -105,16 +121,10 @@ onRecordAfterUpdateSuccess((e) => {
   var apiKey = $secrets.get('BREVO_API_KEY')
 
   try {
-    // REGRA (v0.0.416): este hook secundário NÃO é escritor da data — a
-    // extensão do contrato é EXCLUSIVA do webhook iPag (pagamento confirmado),
-    // que cobre idempotência (alreadyPaid + guard claim) e a regra de renovação
-    // (Prata/Ouro vigente soma da data atual; Free/vencido parte de hoje).
-    // Aqui apenas reflete tier/ciclo; a data fica como o webhook deixou.
     user.set('plan_tier', tier)
     user.set('subscription_billing', billingCycle || 'monthly')
     user.set('email_verificado', true)
     $app.save(user)
-    var subscriptionId = ''
     try {
       // Busca assinatura pendente ou qualquer assinatura existente do usuário (permite upgrades de quem já tem assinatura)
       var subscription = null
@@ -141,7 +151,6 @@ onRecordAfterUpdateSuccess((e) => {
           subscription.set('plan', planId)
         }
         $app.save(subscription)
-        subscriptionId = subscription.id
       } else {
         // Se não existir nenhuma, cria novo registro em subscriptions
         var subsCol = $app.findCollectionByNameOrId('subscriptions')
@@ -152,7 +161,6 @@ onRecordAfterUpdateSuccess((e) => {
           newSub.set('plan', planId)
         }
         $app.save(newSub)
-        subscriptionId = newSub.id
       }
     } catch (subErr) {
       $app
@@ -174,9 +182,8 @@ onRecordAfterUpdateSuccess((e) => {
         billingCycle,
       )
 
-    var brevoSynced = false
-    var brevoStatus = 0
-
+    // Sincronização de contato na lista 7 (marketing) — NÃO é e-mail de
+    // confirmação; a confirmação ao comprador é exclusiva do ipag_webhook.js.
     if (apiKey && userEmail) {
       try {
         var contactRes = $http.send({
@@ -192,8 +199,7 @@ onRecordAfterUpdateSuccess((e) => {
           timeout: 30,
         })
 
-        brevoStatus = contactRes.statusCode
-        brevoSynced = contactRes.statusCode >= 200 && contactRes.statusCode < 300
+        var brevoSynced = contactRes.statusCode >= 200 && contactRes.statusCode < 300
         if (!brevoSynced) {
           var cBody = contactRes.body
             ? String.fromCharCode.apply(null, new Uint8Array(contactRes.body))
@@ -212,103 +218,6 @@ onRecordAfterUpdateSuccess((e) => {
         }
       } catch (err) {
         $app.logger().error('Failed to sync subscriber to Brevo List 7', 'error', err.message)
-      }
-
-      var emailSent = false
-      var errorMsg = ''
-
-      try {
-        var htmlContent =
-          '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>' +
-          '<body style="margin:0;padding:0;font-family:Georgia,serif;background:#0f172a;">' +
-          '<table width="100%" cellpadding="0" cellspacing="0" style="background:#0f172a;padding:48px 0;">' +
-          '<tr><td align="center">' +
-          '<table width="580" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 25px 50px -12px rgba(0,0,0,.5);">' +
-          '<tr><td style="padding:40px 48px 36px;text-align:center;border-top:6px solid #2E9E6D;">' +
-          '<p style="margin:0;font-size:14px;color:#94a3b8;letter-spacing:1px;text-transform:uppercase;">Segurança e Saúde no Trabalho</p>' +
-          '</td></tr>' +
-          '<tr><td style="padding:0 48px 28px;text-align:center;">' +
-          '<span style="display:inline-block;padding:8px 24px;background:#D1FAE5;border-radius:50px;font-size:13px;font-weight:700;color:#065F46;letter-spacing:1px;">PAGAMENTO CONFIRMADO</span>' +
-          '</td></tr>' +
-          '<tr><td style="padding:0 48px 48px;">' +
-          '<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding-bottom:32px;">' +
-          '<div style="width:72px;height:72px;background:#D1FAE5;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto;">' +
-          '<span style="font-size:36px;">✓</span>' +
-          '</div>' +
-          '</td></tr></table>' +
-          '<h2 style="margin:0 0 24px;font-size:26px;color:#1e293b;letter-spacing:-.3px;text-align:center;">Pagamento Confirmado!</h2>' +
-          '<p style="margin:0 0 20px;font-size:16px;line-height:1.75;color:#334155;">Olá <strong>' +
-          userName +
-          '</strong>,</p>' +
-          '<p style="margin:0 0 20px;font-size:16px;line-height:1.75;color:#334155;">Seu pagamento foi confirmado com sucesso! Sua assinatura do plano <strong>' +
-          planName +
-          '</strong> está ativa.</p>' +
-          '<p style="margin:0 0 32px;font-size:16px;line-height:1.75;color:#334155;">Você já pode acessar todos os conteúdos exclusivos da plataforma Educação SST.</p>' +
-          '<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:8px 0 32px;">' +
-          '<a href="https://www.educacaosst.com.br/plataforma" style="display:inline-block;padding:16px 48px;background:#facc15;color:#0f172a;font-weight:700;text-decoration:none;border-radius:10px;font-size:17px;letter-spacing:.3px;box-shadow:0 4px 14px rgba(250,204,21,.4);">Acessar Plataforma</a>' +
-          '</td></tr></table>' +
-          '<table width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid #e2e8f0;padding-top:24px;">' +
-          '<p style="margin:0;font-size:14px;line-height:1.6;color:#64748b;">Aproveite todos os recursos disponíveis no seu plano. Em caso de dúvidas, entre em contato com nossa equipe de suporte.</p>' +
-          '</td></tr></table>' +
-          '</td></tr>' +
-          '<tr><td style="background:#f8fafc;padding:28px 48px;text-align:center;border-top:1px solid #e2e8f0;">' +
-          '<p style="margin:0;font-size:13px;color:#94a3b8;">© 2024 Educação SST — Todos os direitos reservados.</p>' +
-          '</td></tr>' +
-          '</table></td></tr></table></body></html>'
-
-        var emailRes = $http.send({
-          url: 'https://api.brevo.com/v3/smtp/email',
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
-          body: JSON.stringify({
-            sender: { name: 'Educação SST', email: 'assinante@educacaosst.com.br' },
-            to: [{ email: userEmail, name: userName }],
-            subject: 'Pagamento Confirmado — Educação SST',
-            htmlContent: htmlContent,
-          }),
-          timeout: 30,
-        })
-
-        if (emailRes.statusCode >= 200 && emailRes.statusCode < 300) {
-          emailSent = true
-          $app.logger().info('Payment confirmed email sent', 'email', userEmail)
-        } else {
-          var errBody = emailRes.body
-            ? String.fromCharCode.apply(null, new Uint8Array(emailRes.body))
-            : 'unknown'
-          errorMsg = errBody
-          $app
-            .logger()
-            .error(
-              'Brevo payment confirmed email failed',
-              'status',
-              emailRes.statusCode,
-              'body',
-              errBody,
-            )
-        }
-      } catch (err) {
-        errorMsg = err.message
-        $app.logger().error('Failed to send payment confirmed email', 'error', err.message)
-      }
-
-      try {
-        var logsCol = $app.findCollectionByNameOrId('email_logs')
-        var logRecord = new Record(logsCol)
-        logRecord.set('recipient_email', userEmail)
-        logRecord.set('recipient_name', userName)
-        logRecord.set('email_type', 'payment_confirmed')
-        logRecord.set('sent', emailSent)
-        logRecord.set('sent_at', emailSent ? new Date().toISOString() : '')
-        logRecord.set('brevo_synced', brevoSynced)
-        logRecord.set('brevo_list_id', 7)
-        logRecord.set('brevo_status', brevoStatus)
-        logRecord.set('error_message', errorMsg)
-        logRecord.set('user', userId)
-        if (subscriptionId) logRecord.set('subscription', subscriptionId)
-        $app.save(logRecord)
-      } catch (logErr) {
-        $app.logger().error('Failed to log payment email', 'error', logErr.message)
       }
     }
   } catch (err) {

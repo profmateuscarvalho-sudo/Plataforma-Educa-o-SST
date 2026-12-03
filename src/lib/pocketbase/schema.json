@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T03:38:53.476Z",
+  "generatedAt": "2026-12-03T04:27:05.252Z",
   "collections": [
     {
       "name": "users",
@@ -2609,7 +2609,9 @@
             "payment_confirmed",
             "upgrade",
             "brevo_sync",
-            "password_reset"
+            "password_reset",
+            "sale_alert",
+            "magazine_purchase"
           ]
         },
         {

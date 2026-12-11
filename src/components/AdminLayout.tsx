@@ -17,6 +17,7 @@ import {
   Megaphone,
   UserCog,
   ScrollText,
+  Video,
   Tag,
   Brain,
   ChevronDown,
@@ -44,10 +45,11 @@ const sections: MenuSection[] = [
     ],
   },
   {
-    title: 'Conteúdo',
+    title: 'Mentorias',
     items: [
       { label: 'Cursos', icon: BookOpen, path: '/admin/cursos' },
       { label: 'Mentorias', icon: Presentation, path: '/admin/mentorias' },
+      { label: 'Sessões de Mentorias', icon: Video, path: '/admin/mentorias/sessoes' },
       { label: 'Documentários', icon: Film, path: '/admin/documentarios' },
       { label: 'Simulados', icon: ClipboardList, path: '/admin/simulados' },
       { label: 'Revistas', icon: FileText, path: '/admin/revistas' },

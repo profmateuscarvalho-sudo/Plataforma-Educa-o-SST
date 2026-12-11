@@ -28,7 +28,7 @@ export default function MinhaAgendaMentor() {
       <div className="flex items-start justify-between gap-2">
         <PageHeader
           title="Minha agenda de mentorias"
-          subtitle="Sessões agendadas com seus mentorados"
+          description="Sessões agendadas com seus mentorados"
         />
         <Button variant="ghost" size="icon" onClick={refetch} aria-label="Recarregar sessões">
           <RefreshCcw className="h-4 w-4" />

@@ -20,6 +20,7 @@ import {
   Users,
   ClipboardList,
   Calendar,
+  CalendarDays,
   ChevronRight,
   BookX,
 } from 'lucide-react'
@@ -149,6 +150,20 @@ export default function StudentDashboard() {
       icon: Users,
       count: mentorships.length,
       action: () => setView('mentorias'),
+    },
+    {
+      title: 'Minhas mentorias',
+      desc: 'Suas sessões reservadas',
+      icon: CalendarDays,
+      count: 0,
+      action: () => navigate('/plataforma/minhas-mentorias'),
+    },
+    {
+      title: 'Agenda do mentor',
+      desc: 'Painel de sessões do mentor',
+      icon: Calendar,
+      count: 0,
+      action: () => navigate('/plataforma/agenda-mentor'),
     },
     {
       title: 'Documentários',

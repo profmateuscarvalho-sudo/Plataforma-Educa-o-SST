@@ -562,6 +562,141 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
                 mentBookingId +
                 ' confirmado',
             )
+            mentCriarLinkMeet()
+          }
+
+          // Cria o link Google Meet da sessão. IDEMPOTENTE: se a reserva já
+          // tem google_event_id, NÃO recria o evento (webhook repetido apenas
+          // garante status 'confirmado', feito acima). Em falha marca
+          // link_status='erro_link' e grava log_integracao SEM tokens,
+          // segredos ou headers de Authorization.
+          function mentCriarLinkMeet() {
+            var jaTemEvento = ''
+            try {
+              jaTemEvento = String(mentBooking.getString('google_event_id') || '').trim()
+            } catch (_) {}
+            if (jaTemEvento) {
+              console.log(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' já tem google_event_id — Meet não recriado (idempotente)',
+              )
+              return
+            }
+            var sessao = {
+              bookingId: mentBookingId,
+              mentoradoNome: '',
+              mentoradoEmail: '',
+              mentorNome: '',
+              mentorEmail: '',
+              startIso: mentStartAt,
+              endIso: String(mentBooking.getString('end_at') || ''),
+            }
+            try {
+              var mentUserRec = $app.findRecordById('users', String(userId))
+              try {
+                sessao.mentoradoNome = String(mentUserRec.getString('name') || '')
+              } catch (_) {}
+              try {
+                sessao.mentoradoEmail = String(mentUserRec.getString('email') || '').trim()
+              } catch (_) {
+                sessao.mentoradoEmail = String(mentUserRec.email() || '').trim()
+              }
+            } catch (mentUsErr2) {
+              console.error(
+                '[ipag-webhook][mentorship] usuário do pagamento não encontrado p/ Meet: ' +
+                  mentUsErr2.message,
+              )
+            }
+            try {
+              var mentMentorId = String(mentBooking.getString('mentor') || '')
+              if (mentMentorId) {
+                var mentMentorRec = $app.findRecordById('mentors', mentMentorId)
+                sessao.mentorNome = String(mentMentorRec.getString('name') || '')
+                sessao.mentorEmail = String(mentMentorRec.getString('email') || '').trim()
+              }
+            } catch (mentMtrErr) {
+              console.error(
+                '[ipag-webhook][mentorship] mentor da reserva não encontrado p/ Meet: ' +
+                  mentMtrErr.message,
+              )
+            }
+            if (!sessao.startIso || !sessao.endIso) {
+              console.error(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' sem start_at/end_at — Meet não criado',
+              )
+              try {
+                mentBooking.set('link_status', 'erro_link')
+                $app.save(mentBooking)
+              } catch (stErr0) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar link_status: ' + stErr0.message,
+                )
+              }
+              return
+            }
+            var resultadoMeet = meetCriarEvento(sessao)
+            if (resultadoMeet && resultadoMeet.ok) {
+              try {
+                mentBooking.set('meet_link', String(resultadoMeet.meetLink || ''))
+                mentBooking.set('google_event_id', String(resultadoMeet.eventId || ''))
+                mentBooking.set('event_html_link', String(resultadoMeet.htmlLink || ''))
+                mentBooking.set('link_status', 'ok')
+                mentBooking.set('meet_tentativas', 1)
+                try {
+                  mentBooking.set(
+                    'notes',
+                    'Pagamento confirmado — sessão garantida. Link da reunião gerado automaticamente.',
+                  )
+                } catch (_) {}
+                $app.save(mentBooking)
+                console.log(
+                  '[ipag-webhook][mentorship] booking=' +
+                    mentBookingId +
+                    ' Meet criado (event=' +
+                    String(resultadoMeet.eventId || '') +
+                    (resultadoMeet.meetLink ? ', link ok' : ', SEM hangoutLink') +
+                    ')',
+                )
+              } catch (saveMeetErr) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar Meet na reserva: ' +
+                    saveMeetErr.message,
+                )
+              }
+            } else {
+              var mentErroMsg = String((resultadoMeet && resultadoMeet.erro) || 'erro desconhecido')
+              console.error(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' FALHA ao criar Meet: ' +
+                  mentErroMsg,
+              )
+              try {
+                mentBooking.set('link_status', 'erro_link')
+                $app.save(mentBooking)
+              } catch (stErr1) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar link_status: ' + stErr1.message,
+                )
+              }
+              var entradaLog = {
+                ts: new Date().toISOString(),
+                origem: 'ipag_webhook',
+                acao: 'criar_meet',
+                resultado: 'erro',
+                erro: mentErroMsg,
+              }
+              try {
+                meetLogAppend(mentBooking, entradaLog)
+              } catch (lgErr0) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar log_integracao: ' + lgErr0.message,
+                )
+              }
+            }
           }
 
           if (!mentExpired) {
@@ -1814,6 +1949,141 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
                 mentBookingId +
                 ' confirmado',
             )
+            mentCriarLinkMeet()
+          }
+
+          // Cria o link Google Meet da sessão. IDEMPOTENTE: se a reserva já
+          // tem google_event_id, NÃO recria o evento (webhook repetido apenas
+          // garante status 'confirmado', feito acima). Em falha marca
+          // link_status='erro_link' e grava log_integracao SEM tokens,
+          // segredos ou headers de Authorization.
+          function mentCriarLinkMeet() {
+            var jaTemEvento = ''
+            try {
+              jaTemEvento = String(mentBooking.getString('google_event_id') || '').trim()
+            } catch (_) {}
+            if (jaTemEvento) {
+              console.log(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' já tem google_event_id — Meet não recriado (idempotente)',
+              )
+              return
+            }
+            var sessao = {
+              bookingId: mentBookingId,
+              mentoradoNome: '',
+              mentoradoEmail: '',
+              mentorNome: '',
+              mentorEmail: '',
+              startIso: mentStartAt,
+              endIso: String(mentBooking.getString('end_at') || ''),
+            }
+            try {
+              var mentUserRec = $app.findRecordById('users', String(userId))
+              try {
+                sessao.mentoradoNome = String(mentUserRec.getString('name') || '')
+              } catch (_) {}
+              try {
+                sessao.mentoradoEmail = String(mentUserRec.getString('email') || '').trim()
+              } catch (_) {
+                sessao.mentoradoEmail = String(mentUserRec.email() || '').trim()
+              }
+            } catch (mentUsErr2) {
+              console.error(
+                '[ipag-webhook][mentorship] usuário do pagamento não encontrado p/ Meet: ' +
+                  mentUsErr2.message,
+              )
+            }
+            try {
+              var mentMentorId = String(mentBooking.getString('mentor') || '')
+              if (mentMentorId) {
+                var mentMentorRec = $app.findRecordById('mentors', mentMentorId)
+                sessao.mentorNome = String(mentMentorRec.getString('name') || '')
+                sessao.mentorEmail = String(mentMentorRec.getString('email') || '').trim()
+              }
+            } catch (mentMtrErr) {
+              console.error(
+                '[ipag-webhook][mentorship] mentor da reserva não encontrado p/ Meet: ' +
+                  mentMtrErr.message,
+              )
+            }
+            if (!sessao.startIso || !sessao.endIso) {
+              console.error(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' sem start_at/end_at — Meet não criado',
+              )
+              try {
+                mentBooking.set('link_status', 'erro_link')
+                $app.save(mentBooking)
+              } catch (stErr0) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar link_status: ' + stErr0.message,
+                )
+              }
+              return
+            }
+            var resultadoMeet = meetCriarEvento(sessao)
+            if (resultadoMeet && resultadoMeet.ok) {
+              try {
+                mentBooking.set('meet_link', String(resultadoMeet.meetLink || ''))
+                mentBooking.set('google_event_id', String(resultadoMeet.eventId || ''))
+                mentBooking.set('event_html_link', String(resultadoMeet.htmlLink || ''))
+                mentBooking.set('link_status', 'ok')
+                mentBooking.set('meet_tentativas', 1)
+                try {
+                  mentBooking.set(
+                    'notes',
+                    'Pagamento confirmado — sessão garantida. Link da reunião gerado automaticamente.',
+                  )
+                } catch (_) {}
+                $app.save(mentBooking)
+                console.log(
+                  '[ipag-webhook][mentorship] booking=' +
+                    mentBookingId +
+                    ' Meet criado (event=' +
+                    String(resultadoMeet.eventId || '') +
+                    (resultadoMeet.meetLink ? ', link ok' : ', SEM hangoutLink') +
+                    ')',
+                )
+              } catch (saveMeetErr) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar Meet na reserva: ' +
+                    saveMeetErr.message,
+                )
+              }
+            } else {
+              var mentErroMsg = String((resultadoMeet && resultadoMeet.erro) || 'erro desconhecido')
+              console.error(
+                '[ipag-webhook][mentorship] booking=' +
+                  mentBookingId +
+                  ' FALHA ao criar Meet: ' +
+                  mentErroMsg,
+              )
+              try {
+                mentBooking.set('link_status', 'erro_link')
+                $app.save(mentBooking)
+              } catch (stErr1) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar link_status: ' + stErr1.message,
+                )
+              }
+              var entradaLog = {
+                ts: new Date().toISOString(),
+                origem: 'ipag_webhook',
+                acao: 'criar_meet',
+                resultado: 'erro',
+                erro: mentErroMsg,
+              }
+              try {
+                meetLogAppend(mentBooking, entradaLog)
+              } catch (lgErr0) {
+                console.error(
+                  '[ipag-webhook][mentorship] falha ao gravar log_integracao: ' + lgErr0.message,
+                )
+              }
+            }
           }
 
           if (!mentExpired) {

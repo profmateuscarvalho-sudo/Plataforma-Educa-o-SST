@@ -158,10 +158,14 @@ function meetCriarEvento(sessao) {
       guestsCanSeeOtherGuests: true,
     }
 
+    // sendUpdates configurável (default 'all'): o teste [TESTE] usa 'none'
+    // para não disparar convite real de agenda.
+    var sendUpdates = String(sessao.sendUpdates || 'all')
     var baseUrl =
       'https://www.googleapis.com/calendar/v3/calendars/' +
       encodeURIComponent(calendarId) +
-      '/events?conferenceDataVersion=1&sendUpdates=all'
+      '/events?conferenceDataVersion=1&sendUpdates=' +
+      encodeURIComponent(sendUpdates)
     var res = $http.send({
       url: baseUrl,
       method: 'POST',

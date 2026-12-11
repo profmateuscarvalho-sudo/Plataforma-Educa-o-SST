@@ -133,6 +133,15 @@ function meetCriarEvento(sessao) {
     if (sessao.mentorEmail) attendees.push({ email: sessao.mentorEmail })
     if (sessao.mentoradoEmail) attendees.push({ email: sessao.mentoradoEmail })
 
+    // Google Calendar exige RFC3339: '2026-12-21 17:00:00.000Z' (formato do
+    // start_at dos slots, com espaço) é rejeitado com HTTP 400 — trocar ' '→'T'.
+    function meetToRfc3339(v) {
+      var s = String(v || '').trim()
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) {
+        return s.replace(' ', 'T')
+      }
+      return s
+    }
     var evento = {
       summary: 'Mentoria Educação SST — ' + String(sessao.mentoradoNome || 'Mentorado'),
       description:
@@ -145,8 +154,8 @@ function meetCriarEvento(sessao) {
         '\n' +
         'Duração: 60 minutos\n' +
         'Plataforma: https://www.educacaosst.com.br',
-      start: { dateTime: sessao.startIso, timeZone: 'America/Sao_Paulo' },
-      end: { dateTime: sessao.endIso, timeZone: 'America/Sao_Paulo' },
+      start: { dateTime: meetToRfc3339(sessao.startIso), timeZone: 'America/Sao_Paulo' },
+      end: { dateTime: meetToRfc3339(sessao.endIso), timeZone: 'America/Sao_Paulo' },
       attendees: attendees,
       conferenceData: {
         createRequest: {

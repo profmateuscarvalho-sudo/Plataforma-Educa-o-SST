@@ -161,3 +161,76 @@ routerAdd(
   },
   $apis.requireAuth(),
 )
+
+// ---------------------------------------------------------------------------
+// GET /backend/v1/admin/mentorias/slots?mentorship_id=&de=&ate=
+// Lista os mentorship_slots da mentoria (status livre/reservado/vendido),
+// ordenados por start_at. Opcionalmente filtra por período (AAAA-MM-DD, fuso
+// de Brasília/UTC-3). Somente leitura — nunca altera slots.
+// ---------------------------------------------------------------------------
+routerAdd(
+  'GET',
+  '/backend/v1/admin/mentorias/slots',
+  function (e) {
+    const info = e.requestInfo()
+    if (!info || !info.auth || info.auth.get('role') !== 'admin') {
+      return e.json(403, { ok: false, message: 'Acesso restrito ao admin.' })
+    }
+
+    try {
+      const q = info.query || {}
+      const mentorshipId = (q.mentorship_id + '').trim()
+      if (!mentorshipId) {
+        return e.json(400, { ok: false, message: 'mentorship_id é obrigatório.' })
+      }
+
+      const parts = ["mentorship = '" + mentorshipId + "'"]
+      const de = (q.de + '').trim()
+      const ate = (q.ate + '').trim()
+      if (/^\d{4}-\d{2}-\d{2}$/.test(de)) {
+        const pDe = de.split('-')
+        parts.push(
+          "start_at >= '" +
+            new Date(
+              Date.UTC(Number(pDe[0]), Number(pDe[1]) - 1, Number(pDe[2]), 0, 0, 0) -
+                3 * 3600 * 1000,
+            ).toISOString() +
+            "'",
+        )
+      }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(ate)) {
+        const pAte = ate.split('-')
+        parts.push(
+          "start_at <= '" +
+            new Date(
+              Date.UTC(Number(pAte[0]), Number(pAte[1]) - 1, Number(pAte[2]), 23, 59, 59) -
+                3 * 3600 * 1000,
+            ).toISOString() +
+            "'",
+        )
+      }
+
+      const recs = $app.findRecordsByFilter(
+        'mentorship_slots',
+        parts.join(' && '),
+        'start_at',
+        1000,
+        0,
+      )
+      const slots = []
+      for (let i = 0; i < recs.length; i++) {
+        slots.push({
+          id: recs[i].get('id') + '',
+          start_at: recs[i].get('start_at') + '',
+          end_at: recs[i].get('end_at') + '',
+          status: recs[i].get('status') + '',
+        })
+      }
+      return e.json(200, { ok: true, slots: slots })
+    } catch (err) {
+      console.error('[admin/mentorias/slots] erro: ' + (err && err.message ? err.message : err))
+      return e.json(500, { ok: false, message: 'Erro ao listar os horários.' })
+    }
+  },
+  $apis.requireAuth(),
+)

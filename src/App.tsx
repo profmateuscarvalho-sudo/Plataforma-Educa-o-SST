@@ -65,7 +65,7 @@ import AdminNews from './pages/admin/News'
 import AdminLeads from './pages/admin/Leads'
 import AdminLeadImport from './pages/admin/LeadImport'
 import AdminMentorships from './pages/admin/Mentorships'
-import AdminMentors from './pages/admin/Mentors'
+import AdminMentores from './pages/admin/Mentores'
 import AdminStudents from './pages/admin/Students'
 import AdminDocumentaries from './pages/admin/Documentaries/List'
 import AdminDocumentaryWizard from './pages/admin/Documentaries/Wizard'
@@ -164,7 +164,7 @@ const App = () => (
               <Route path="/admin/alunos" element={<AdminStudents />} />
               <Route path="/admin/mentorias" element={<AdminMentorships />} />
               <Route path="/admin/mentorias/sessoes" element={<PainelMentoriasAdmin />} />
-              <Route path="/admin/mentores" element={<AdminMentors />} />
+              <Route path="/admin/mentores" element={<AdminMentores />} />
               <Route path="/admin/documentarios" element={<AdminDocumentaries />} />
               <Route path="/admin/documentarios/novo" element={<AdminDocumentaryWizard />} />
               <Route path="/admin/documentarios/:id/editar" element={<AdminDocumentaryWizard />} />

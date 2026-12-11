@@ -48,7 +48,7 @@ const sections: MenuSection[] = [
     title: 'Mentorias',
     items: [
       { label: 'Cursos', icon: BookOpen, path: '/admin/cursos' },
-      { label: 'Mentorias', icon: Presentation, path: '/admin/mentorias' },
+      { label: 'Mentores', icon: UserCog, path: '/admin/mentores' },
       { label: 'Sessões de Mentorias', icon: Video, path: '/admin/mentorias/sessoes' },
       { label: 'Documentários', icon: Film, path: '/admin/documentarios' },
       { label: 'Simulados', icon: ClipboardList, path: '/admin/simulados' },
@@ -74,7 +74,6 @@ const sections: MenuSection[] = [
     title: 'Comunidade',
     items: [
       { label: 'Quadro de Avisos', icon: Megaphone, path: '/admin/avisos' },
-      { label: 'Mentores', icon: UserCog, path: '/admin/mentores' },
       { label: 'Tags Profissionais', icon: Tag, path: '/admin/tags' },
     ],
   },

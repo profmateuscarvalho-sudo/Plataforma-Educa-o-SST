@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T02:12:56.187Z",
+  "generatedAt": "2026-12-11T02:41:39.936Z",
   "collections": [
     {
       "name": "users",
@@ -4218,8 +4218,8 @@
       "name": "mentorship_bookings",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || user = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || user = @request.auth.id)",
+        "list": "user = @request.auth.id || @request.auth.role = 'admin'",
+        "view": "user = @request.auth.id || @request.auth.role = 'admin'",
         "create": null,
         "update": "@request.auth.role = 'admin'",
         "delete": "@request.auth.role = 'admin'"
@@ -4310,6 +4310,60 @@
           "required": false,
           "system": false,
           "collectionRef": "mentorship_slots"
+        },
+        {
+          "name": "meet_link",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "event_html_link",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "google_event_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "link_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meet_tentativas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email_confirmacao_enviado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lembrete_24h_enviado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lembrete_1h_enviado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "log_integracao",
+          "type": "json",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

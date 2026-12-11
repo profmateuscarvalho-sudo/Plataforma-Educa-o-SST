@@ -44,6 +44,8 @@ import StudentNotebook from './pages/student/Notebook'
 import StudentSimulados from './pages/student/Simulados'
 import MagazineReader from './pages/student/MagazineReader'
 import MinhasMentorias from './pages/student/MinhasMentorias'
+import MinhaAgendaMentor from './pages/student/MinhaAgendaMentor'
+import PainelMentoriasAdmin from './pages/admin/PainelMentorias'
 
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminAccessDashboard from './pages/admin/AccessDashboard'
@@ -145,6 +147,7 @@ const App = () => (
               <Route path="/plataforma/simulados" element={<StudentSimulados />} />
               <Route path="/plataforma/revista/:id" element={<MagazineReader />} />
               <Route path="/plataforma/minhas-mentorias" element={<MinhasMentorias />} />
+              <Route path="/plataforma/agenda-mentor" element={<MinhaAgendaMentor />} />
               <Route path="/plataforma/agora" element={<Navigate to="/plataforma" replace />} />
               <Route path="/plataforma/agora/*" element={<Navigate to="/plataforma" replace />} />
               <Route path="/plataforma/cases" element={<Navigate to="/plataforma" replace />} />
@@ -160,6 +163,7 @@ const App = () => (
               <Route path="/admin/cursos/:id" element={<AdminCourseBuilder />} />
               <Route path="/admin/alunos" element={<AdminStudents />} />
               <Route path="/admin/mentorias" element={<AdminMentorships />} />
+              <Route path="/admin/mentorias/sessoes" element={<PainelMentoriasAdmin />} />
               <Route path="/admin/mentores" element={<AdminMentors />} />
               <Route path="/admin/documentarios" element={<AdminDocumentaries />} />
               <Route path="/admin/documentarios/novo" element={<AdminDocumentaryWizard />} />

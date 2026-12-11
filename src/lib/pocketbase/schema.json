@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T06:11:45.726Z",
+  "generatedAt": "2026-12-11T06:33:18.374Z",
   "collections": [
     {
       "name": "users",
@@ -4273,7 +4273,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["reservado", "confirmado", "cancelado", "concluido"]
+          "selectValues": ["reservado", "confirmado", "cancelado", "concluido", "nao_compareceu"]
         },
         {
           "name": "expires_at",
@@ -4365,6 +4365,12 @@
         {
           "name": "log_integracao",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mentor_notes",
+          "type": "text",
           "required": false,
           "system": false
         }

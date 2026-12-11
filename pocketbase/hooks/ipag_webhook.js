@@ -637,7 +637,194 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
               }
               return
             }
-            var resultadoMeet = meetCriarEvento(sessao)
+            // JSVM: meetCriarEvento/meetLogAppend são top-level de OUTRO
+            // arquivo (google_meet.js) e NÃO são visíveis dentro deste
+            // callback ('meetCriarEvento is not defined'). Lógica INLINADA
+            // abaixo — mesmo comportamento (token com cache em $app.store(),
+            // POST com conferenceDataVersion=1, retry do hangoutLink, log de
+            // auditoria limitado a 30 entradas, sem segredos em log).
+            function mentMeetSpinSleep(ms) {
+              var t0 = Date.now()
+              while (Date.now() - t0 < ms) {
+                // espera
+              }
+            }
+            function mentMeetObterTokenGoogle() {
+              var st = $app.store()
+              try {
+                var hit = st.get('google_meet_token')
+                if (hit && hit.exp && hit.exp > Date.now() && hit.v) return hit.v
+              } catch (_) {}
+              var clientId = String(
+                $secrets.get('GOOGLE_CLIENT_ID') || $os.getenv('GOOGLE_CLIENT_ID') || '',
+              ).trim()
+              var clientSecret = String(
+                $secrets.get('GOOGLE_CLIENT_SECRET') || $os.getenv('GOOGLE_CLIENT_SECRET') || '',
+              ).trim()
+              var refreshToken = String(
+                $secrets.get('GOOGLE_REFRESH_TOKEN') || $os.getenv('GOOGLE_REFRESH_TOKEN') || '',
+              ).trim()
+              if (!clientId || !clientSecret || !refreshToken) {
+                console.error(
+                  '[google-meet] credencial Google ausente (GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN) — sem valor logado',
+                )
+                throw new Error('credenciais Google ausentes')
+              }
+              var tokenBody =
+                'grant_type=' +
+                encodeURIComponent('refresh_token') +
+                '&client_id=' +
+                encodeURIComponent(clientId) +
+                '&client_secret=' +
+                encodeURIComponent(clientSecret) +
+                '&refresh_token=' +
+                encodeURIComponent(refreshToken)
+              var tokenRes = $http.send({
+                url: 'https://oauth2.googleapis.com/token',
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: tokenBody,
+                timeout: 15,
+              })
+              if (tokenRes.statusCode < 200 || tokenRes.statusCode >= 300) {
+                throw new Error('token endpoint HTTP ' + tokenRes.statusCode)
+              }
+              var tok = tokenRes.json
+              if (!tok || !tok.access_token) throw new Error('resposta de token sem access_token')
+              var expiresIn = Number(tok.expires_in) || 3600
+              try {
+                st.set('google_meet_token', {
+                  v: String(tok.access_token),
+                  exp: Date.now() + (expiresIn - 300) * 1000,
+                })
+              } catch (_) {}
+              return String(tok.access_token)
+            }
+            function mentMeetToRfc3339(v) {
+              var s = String(v || '').trim()
+              if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) {
+                return s.replace(' ', 'T')
+              }
+              return s
+            }
+            function mentMeetCriarEvento(sess) {
+              try {
+                var calendarId = String(
+                  $secrets.get('GOOGLE_CALENDAR_ID') ||
+                    $os.getenv('GOOGLE_CALENDAR_ID') ||
+                    'primary',
+                ).trim()
+                var token = mentMeetObterTokenGoogle()
+                var attendees = []
+                if (sess.mentorEmail) attendees.push({ email: sess.mentorEmail })
+                if (sess.mentoradoEmail) attendees.push({ email: sess.mentoradoEmail })
+                var evento = {
+                  summary: 'Mentoria Educação SST — ' + String(sess.mentoradoNome || 'Mentorado'),
+                  description:
+                    'Sessão de mentoria da plataforma Educação SST.\n\n' +
+                    'Mentor: ' +
+                    (sess.mentorNome || '—') +
+                    '\n' +
+                    'Mentorado: ' +
+                    (sess.mentoradoNome || '—') +
+                    '\n' +
+                    'Duração: 60 minutos\n' +
+                    'Plataforma: https://www.educacaosst.com.br',
+                  start: {
+                    dateTime: mentMeetToRfc3339(sess.startIso),
+                    timeZone: 'America/Sao_Paulo',
+                  },
+                  end: { dateTime: mentMeetToRfc3339(sess.endIso), timeZone: 'America/Sao_Paulo' },
+                  attendees: attendees,
+                  conferenceData: {
+                    createRequest: {
+                      requestId: String(sess.bookingId),
+                      conferenceSolutionKey: { type: 'hangoutsMeet' },
+                    },
+                  },
+                  guestsCanInviteOthers: false,
+                  guestsCanSeeOtherGuests: true,
+                }
+                // sendUpdates configurável (default 'all'): o teste [TESTE]
+                // usa 'none' para não disparar convite real de agenda.
+                var sendUpdates = String(sess.sendUpdates || 'all')
+                var evUrl =
+                  'https://www.googleapis.com/calendar/v3/calendars/' +
+                  encodeURIComponent(calendarId) +
+                  '/events?conferenceDataVersion=1&sendUpdates=' +
+                  encodeURIComponent(sendUpdates)
+                var evRes = $http.send({
+                  url: evUrl,
+                  method: 'POST',
+                  headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+                  body: JSON.stringify(evento),
+                  timeout: 20,
+                })
+                if (evRes.statusCode < 200 || evRes.statusCode >= 300) {
+                  return { ok: false, erro: 'calendar events HTTP ' + evRes.statusCode }
+                }
+                var data = evRes.json || {}
+                var meetLink = String(data.hangoutLink || '')
+                // Se a conferência não veio pronta, busca o evento de novo (até 3x, 3s).
+                var tent = 0
+                while (!meetLink && data.id && tent < 3) {
+                  mentMeetSpinSleep(3000)
+                  tent++
+                  try {
+                    var g = $http.send({
+                      url:
+                        'https://www.googleapis.com/calendar/v3/calendars/' +
+                        encodeURIComponent(calendarId) +
+                        '/events/' +
+                        encodeURIComponent(data.id),
+                      method: 'GET',
+                      headers: { Authorization: 'Bearer ' + token },
+                      timeout: 15,
+                    })
+                    if (g.statusCode >= 200 && g.statusCode < 300) {
+                      var gd = g.json || {}
+                      if (gd.hangoutLink) {
+                        meetLink = String(gd.hangoutLink)
+                        if (gd.htmlLink) data.htmlLink = gd.htmlLink
+                      }
+                    }
+                  } catch (_) {}
+                }
+                return {
+                  ok: true,
+                  eventId: String(data.id || ''),
+                  meetLink: meetLink,
+                  htmlLink: String(data.htmlLink || ''),
+                }
+              } catch (evErr) {
+                var evMsg = String(evErr && evErr.message ? evErr.message : evErr)
+                return { ok: false, erro: evMsg }
+              }
+            }
+            function mentMeetLogAppend(rec, entrada) {
+              try {
+                var atual = []
+                try {
+                  var raw = String(rec.getString('log_integracao') || '').trim()
+                  if (raw !== '' && raw !== '[]' && raw !== 'null') {
+                    var parsed = JSON.parse(raw)
+                    if (parsed && typeof parsed === 'object' && parsed.length) atual = parsed
+                  }
+                } catch (_) {
+                  atual = []
+                }
+                atual.push(entrada)
+                while (atual.length > 30) atual.shift()
+                try {
+                  rec.set('log_integracao', atual)
+                } catch (setArrErr) {
+                  rec.set('log_integracao', JSON.stringify(atual))
+                }
+              } catch (lgErr) {
+                console.error('[google-meet] falha ao registrar log_integracao: ' + lgErr.message)
+              }
+            }
+            var resultadoMeet = mentMeetCriarEvento(sessao)
             if (resultadoMeet && resultadoMeet.ok) {
               try {
                 mentBooking.set('meet_link', String(resultadoMeet.meetLink || ''))
@@ -690,7 +877,7 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
                 erro: mentErroMsg,
               }
               try {
-                meetLogAppend(mentBooking, entradaLog)
+                mentMeetLogAppend(mentBooking, entradaLog)
               } catch (lgErr0) {
                 console.error(
                   '[ipag-webhook][mentorship] falha ao gravar log_integracao: ' + lgErr0.message,
@@ -2024,7 +2211,171 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
               }
               return
             }
-            var resultadoMeet = meetCriarEvento(sessao)
+            // Lógica de meetCriarEvento INLINADA (JSVM: callback não enxerga
+            // top-level de outro arquivo — 'meetCriarEvento is not defined').
+            // Token OAuth (cache $app.store ~55min) → POST do evento com
+            // conferenceDataVersion=1 → retry do hangoutLink (3x, 3s).
+            var resultadoMeet = { ok: false, erro: '' }
+            try {
+              var mtkCalendarId = String(
+                $secrets.get('GOOGLE_CALENDAR_ID') || $os.getenv('GOOGLE_CALENDAR_ID') || 'primary',
+              ).trim()
+              var mtkToken = ''
+              var mtkSt = $app.store()
+              try {
+                var mtkHit = mtkSt.get('google_meet_token')
+                if (mtkHit && mtkHit.exp && mtkHit.exp > Date.now() && mtkHit.v) {
+                  mtkToken = String(mtkHit.v)
+                }
+              } catch (_) {}
+              if (!mtkToken) {
+                var mtkClientId = String(
+                  $secrets.get('GOOGLE_CLIENT_ID') || $os.getenv('GOOGLE_CLIENT_ID') || '',
+                ).trim()
+                var mtkClientSecret = String(
+                  $secrets.get('GOOGLE_CLIENT_SECRET') || $os.getenv('GOOGLE_CLIENT_SECRET') || '',
+                ).trim()
+                var mtkRefreshToken = String(
+                  $secrets.get('GOOGLE_REFRESH_TOKEN') || $os.getenv('GOOGLE_REFRESH_TOKEN') || '',
+                ).trim()
+                if (!mtkClientId || !mtkClientSecret || !mtkRefreshToken) {
+                  console.error(
+                    '[ipag-webhook][mentorship] credencial Google ausente (CLIENT_ID/SECRET/REFRESH_TOKEN) — sem valor logado',
+                  )
+                  throw new Error('credenciais Google ausentes')
+                }
+                var mtkBody =
+                  'grant_type=' +
+                  encodeURIComponent('refresh_token') +
+                  '&client_id=' +
+                  encodeURIComponent(mtkClientId) +
+                  '&client_secret=' +
+                  encodeURIComponent(mtkClientSecret) +
+                  '&refresh_token=' +
+                  encodeURIComponent(mtkRefreshToken)
+                var mtkRes = $http.send({
+                  url: 'https://oauth2.googleapis.com/token',
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                  body: mtkBody,
+                  timeout: 15,
+                })
+                if (mtkRes.statusCode < 200 || mtkRes.statusCode >= 300) {
+                  throw new Error('token endpoint HTTP ' + mtkRes.statusCode)
+                }
+                var mtkTok = mtkRes.json
+                if (!mtkTok || !mtkTok.access_token) {
+                  throw new Error('resposta de token sem access_token')
+                }
+                var mtkExpiresIn = Number(mtkTok.expires_in) || 3600
+                try {
+                  mtkSt.set('google_meet_token', {
+                    v: String(mtkTok.access_token),
+                    exp: Date.now() + (mtkExpiresIn - 300) * 1000,
+                  })
+                } catch (_) {}
+                mtkToken = String(mtkTok.access_token)
+              }
+
+              var mtkAttendees = []
+              if (sessao.mentorEmail) mtkAttendees.push({ email: sessao.mentorEmail })
+              if (sessao.mentoradoEmail) mtkAttendees.push({ email: sessao.mentoradoEmail })
+
+              // Google Calendar exige RFC3339: '2026-12-21 17:00:00.000Z'
+              // (formato do start_at do slot, com espaço) é rejeitado com 400.
+              function mentToRfc3339(v) {
+                var s = String(v || '').trim()
+                if (
+                  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)
+                ) {
+                  return s.replace(' ', 'T')
+                }
+                return s
+              }
+              var mtkEvento = {
+                summary: 'Mentoria Educação SST — ' + String(sessao.mentoradoNome || 'Mentorado'),
+                description:
+                  'Sessão de mentoria da plataforma Educação SST.\n\n' +
+                  'Mentor: ' +
+                  (sessao.mentorNome || '—') +
+                  '\n' +
+                  'Mentorado: ' +
+                  (sessao.mentoradoNome || '—') +
+                  '\n' +
+                  'Duração: 60 minutos\n' +
+                  'Plataforma: https://www.educacaosst.com.br',
+                start: { dateTime: mentToRfc3339(sessao.startIso), timeZone: 'America/Sao_Paulo' },
+                end: { dateTime: mentToRfc3339(sessao.endIso), timeZone: 'America/Sao_Paulo' },
+                attendees: mtkAttendees,
+                conferenceData: {
+                  createRequest: {
+                    requestId: String(sessao.bookingId),
+                    conferenceSolutionKey: { type: 'hangoutsMeet' },
+                  },
+                },
+                guestsCanInviteOthers: false,
+                guestsCanSeeOtherGuests: true,
+              }
+              var mtkSendUpdates = String(sessao.sendUpdates || 'all')
+              var mtkRes2 = $http.send({
+                url:
+                  'https://www.googleapis.com/calendar/v3/calendars/' +
+                  encodeURIComponent(mtkCalendarId) +
+                  '/events?conferenceDataVersion=1&sendUpdates=' +
+                  encodeURIComponent(mtkSendUpdates),
+                method: 'POST',
+                headers: {
+                  Authorization: 'Bearer ' + mtkToken,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(mtkEvento),
+                timeout: 20,
+              })
+              if (mtkRes2.statusCode < 200 || mtkRes2.statusCode >= 300) {
+                throw new Error('calendar events HTTP ' + mtkRes2.statusCode)
+              }
+              var mtkData = mtkRes2.json || {}
+              var mtkMeetLink = String(mtkData.hangoutLink || '')
+              // Se a conferência não veio pronta, busca o evento de novo (3x, 3s)
+              var mtkTent = 0
+              while (!mtkMeetLink && mtkData.id && mtkTent < 3) {
+                var mtkT0 = Date.now()
+                while (Date.now() - mtkT0 < 3000) {
+                  // espera ocupada (JSVM sem sleep)
+                }
+                mtkTent++
+                try {
+                  var mtkG = $http.send({
+                    url:
+                      'https://www.googleapis.com/calendar/v3/calendars/' +
+                      encodeURIComponent(mtkCalendarId) +
+                      '/events/' +
+                      encodeURIComponent(mtkData.id),
+                    method: 'GET',
+                    headers: { Authorization: 'Bearer ' + mtkToken },
+                    timeout: 15,
+                  })
+                  if (mtkG.statusCode >= 200 && mtkG.statusCode < 300) {
+                    var mtkGd = mtkG.json || {}
+                    if (mtkGd.hangoutLink) {
+                      mtkMeetLink = String(mtkGd.hangoutLink)
+                      if (mtkGd.htmlLink) mtkData.htmlLink = mtkGd.htmlLink
+                    }
+                  }
+                } catch (_) {}
+              }
+              resultadoMeet = {
+                ok: true,
+                eventId: String(mtkData.id || ''),
+                meetLink: mtkMeetLink,
+                htmlLink: String(mtkData.htmlLink || ''),
+              }
+            } catch (mtkErr) {
+              resultadoMeet = {
+                ok: false,
+                erro: String(mtkErr && mtkErr.message ? mtkErr.message : mtkErr),
+              }
+            }
             if (resultadoMeet && resultadoMeet.ok) {
               try {
                 mentBooking.set('meet_link', String(resultadoMeet.meetLink || ''))
@@ -2077,7 +2428,7 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
                 erro: mentErroMsg,
               }
               try {
-                meetLogAppend(mentBooking, entradaLog)
+                mentMeetLogAppend(mentBooking, entradaLog)
               } catch (lgErr0) {
                 console.error(
                   '[ipag-webhook][mentorship] falha ao gravar log_integracao: ' + lgErr0.message,

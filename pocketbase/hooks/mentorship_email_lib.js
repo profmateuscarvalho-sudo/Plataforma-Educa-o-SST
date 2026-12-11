@@ -1,21 +1,13 @@
-// ---------------------------------------------------------------------------
-// MENTORIA — os 4 e-mails transacionais (Brevo), funções PRONTAS.
-//
-//  (1) mentEmailsConfirmacao(booking)  — confirmação ao MENTORADO + ao MENTOR
-//      (chamada no BLOCO 5 do ipag_webhook.js, cópias POST e GET, só quando
-//      link_status='ok'; idempotente pela flag email_confirmacao_enviado da
-//      própria reserva — marcada SÓ quando ambos disparam).
-//  (2) mentEmailsLembrete24h(booking)  — lembrete 24h antes (mentorado+mentor)
-//  (3) mentEmailsLembrete1h(booking)   — lembrete 1h antes (mentorado+mentor)
-//
-// O CRON que chama (2) e (3) fica para a próxima rodada — aqui ficam apenas
-// as funções prontas e chamáveis, sem cron, sem rota, sem envio automático.
-//
-// JSVM: FUNÇÕES TOP-LEVEL NOMEADAS (padrão contract_utils) — callbacks de
-// outros arquivos as enxergam; `var x = IIFE` NÃO (lição pricingLib). Todas
-// as funções/helpers usam o prefixo mentEmail para não colidir com outros
-// arquivos do pb_hooks. Segredo NUNCA logado. Horários: America/Sao_Paulo.
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// E-MAILS DE MENTORIA — lib canônica (v0.0.450, mantida como REFERÊNCIA)
+// ATENÇÃO (regra JSVM deste runtime): funções top-level deste arquivo NÃO são
+// visíveis dentro de callbacks de outros arquivos pb_hooks ("is not defined").
+// POR ISSO a lógica está INLINADA (cópia fiel) nos callbacks que a usam:
+//   - ipag_webhook.js BLOCO 5, callback POST (confirmações mentorado+mentor,
+//     flag email_confirmacao_enviado idempotente, só com link_status='ok')
+//   - ipag_webhook.js BLOCO 5, callback GET (mesma cópia)
+// Ajustes de template: alterar aqui E nas cópias inlinadas dos callbacks.
+// ===========================================================================
 
 var MENT_EMAIL_FONT = 'Arial,Helvetica,sans-serif'
 var MENT_EMAIL_BG = '#f1f5f9'
@@ -23,9 +15,13 @@ var MENT_EMAIL_TEXT = '#334155'
 var MENT_EMAIL_MUTED = '#64748b'
 var MENT_EMAIL_BORDER = '#e2e8f0'
 var MENT_EMAIL_ACCENT = '#2E9E6D'
+var MENT_EMAIL_CTA_BG = '#facc15'
+var MENT_EMAIL_CTA_TEXT = '#0f172a'
 var MENT_EMAIL_LOGO_URL = 'https://www.educacaosst.com.br/icon-192.png'
 var MENT_EMAIL_SITE_URL = 'https://www.educacaosst.com.br'
 var MENT_EMAIL_CONTACT = 'assinante@educacaosst.com.br'
+var MENT_EMAIL_SENDER = 'mentoria@educacaosst.com.br'
+
 var MENT_EMAIL_MESES = [
   'janeiro',
   'fevereiro',
@@ -59,7 +55,7 @@ function mentEmailEscape(value) {
     .replace(/'/g, '&#39;')
 }
 
-// Converte para o fuso de Brasília (UTC-3, sem horário de verão).
+// Converte para horário de Brasília (UTC-3) sem depender do TZ do runtime.
 function mentEmailToSp(d) {
   return new Date(d.getTime() + d.getTimezoneOffset() * 60000 - 3 * 3600000)
 }
@@ -69,7 +65,6 @@ function mentEmailParse(v) {
   return isNaN(d.getTime()) ? null : d
 }
 
-// "sábado, 20 de dezembro de 2026 às 14:00 (horário de Brasília)"
 function mentEmailDataHoraLonga(v) {
   var d = mentEmailParse(v)
   if (!d) return mentEmailEscape(String(v || '—'))
@@ -93,7 +88,6 @@ function mentEmailDataHoraLonga(v) {
   )
 }
 
-// "20/12/2026" (horário de Brasília)
 function mentEmailDataCurta(v) {
   var d = mentEmailParse(v)
   if (!d) return mentEmailEscape(String(v || '—'))
@@ -118,11 +112,12 @@ function mentEmailLogoHeader() {
   )
 }
 
+// Botão amarelo "Entrar na mentoria" com fallback VML (Outlook).
 function mentEmailButton(href, label) {
-  var bg = '#facc15'
-  var tc = '#0f172a'
+  var bg = MENT_EMAIL_CTA_BG
+  var tc = MENT_EMAIL_CTA_TEXT
   var safeHref = mentEmailEscape(href || MENT_EMAIL_SITE_URL)
-  var safeLabel = mentEmailEscape(label || 'Acessar')
+  var safeLabel = mentEmailEscape(label || 'Entrar na mentoria')
   var vml =
     '<!--[if mso]>' +
     '<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="' +
@@ -152,7 +147,8 @@ function mentEmailButton(href, label) {
     tc +
     ';text-decoration:none;border-radius:10px;mso-padding-alt:0;">' +
     safeLabel +
-    '</a></td></tr></table><!--<![endif]-->'
+    '</a>' +
+    '</td></tr></table><!--<![endif]-->'
   return vml + html
 }
 
@@ -178,8 +174,7 @@ function mentEmailSummaryTable(rows) {
       borderBottom +
       ';text-align:right;">' +
       mentEmailEscape(list[i].value) +
-      '</td>' +
-      '</tr>'
+      '</td></tr>'
   }
   return (
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;border:1px solid ' +
@@ -223,6 +218,7 @@ function mentEmailFooter() {
   )
 }
 
+// Shell padrão dos 4 e-mails (badge, ícone, heading, corpo, tabela, CTA, footer)
 function mentEmailShell(opts) {
   opts = opts || {}
   var summary =
@@ -251,8 +247,7 @@ function mentEmailShell(opts) {
     MENT_EMAIL_FONT +
     ';font-size:13px;font-weight:bold;color:#065F46;letter-spacing:1px;">' +
     mentEmailEscape(opts.badgeText || '') +
-    '</span>' +
-    '</td></tr>' +
+    '</span></td></tr>' +
     '<tr><td align="center" style="padding:24px 40px 0;">' +
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' +
     '<td align="center" width="72" height="72" bgcolor="#D1FAE5" style="width:72px;height:72px;border-radius:36px;font-size:34px;font-family:' +
@@ -265,8 +260,7 @@ function mentEmailShell(opts) {
     ';">' +
     '<h2 style="margin:0;font-size:26px;line-height:32px;color:#1e293b;font-weight:bold;">' +
     mentEmailEscape(opts.heading || '') +
-    '</h2>' +
-    '</td></tr>' +
+    '</h2></td></tr>' +
     '<tr><td style="padding:20px 40px 0;font-family:' +
     MENT_EMAIL_FONT +
     ';font-size:16px;line-height:26px;color:' +
@@ -300,7 +294,6 @@ function mentEmailShell(opts) {
   return html
 }
 
-// Orientações práticas (apenas no e-mail do mentorado).
 function mentEmailOrientacoes() {
   return (
     '<p style="margin:0 0 8px;font-weight:bold;">Antes da sessão:</p>' +
@@ -324,6 +317,57 @@ function mentEmailOrientacoes() {
   )
 }
 
+// Monta os dados (o) a partir da reserva de mentoria.
+function mentEmailMontarOpcoes(booking) {
+  var o = {
+    mentoradoNome: '',
+    mentoradoEmail: '',
+    mentorNome: '',
+    mentorEmail: '',
+    mentorshipTitulo: '',
+    startAt: String(booking.getString('start_at') || ''),
+    meetLink: String(booking.getString('meet_link') || ''),
+    bookingId: String(booking.id || ''),
+  }
+  var userId = String(booking.getString('user') || '')
+  if (userId) {
+    try {
+      var u = $app.findRecordById('users', userId)
+      try {
+        o.mentoradoNome = String(u.getString('name') || '')
+      } catch (_) {}
+      try {
+        o.mentoradoEmail = String(u.getString('email') || '').trim()
+      } catch (_) {
+        o.mentoradoEmail = String(u.email() || '').trim()
+      }
+    } catch (uErr) {
+      console.error('[mentorship-email] usuário não encontrado: ' + userId)
+    }
+  }
+  var mentorId = String(booking.getString('mentor') || '')
+  if (mentorId) {
+    try {
+      var m = $app.findRecordById('mentors', mentorId)
+      o.mentorNome = String(m.getString('name') || '')
+      o.mentorEmail = String(m.getString('email') || '').trim()
+    } catch (mErr) {
+      console.error('[mentorship-email] mentor não encontrado: ' + mentorId)
+    }
+  }
+  var msId = String(booking.getString('mentorship') || '')
+  if (msId) {
+    try {
+      o.mentorshipTitulo = String($app.findRecordById('mentorships', msId).getString('title') || '')
+    } catch (msErr) {
+      console.error('[mentorship-email] mentorship não encontrado: ' + msId)
+    }
+  }
+  return o
+}
+
+// Opções por destinatário e tipo (mentorado tem orientações + política de
+// reagendamento; mentor tem nome+e-mail do mentorado e o link do Meet).
 function mentEmailOpcoesMentorado(o, badgeText, iconChar, heading, intro) {
   return {
     badgeText: badgeText,
@@ -376,11 +420,7 @@ function mentEmailOpcoesMentor(o, badgeText, iconChar, heading, intro) {
   }
 }
 
-// ------------------------------------------------------------------
-// ENVIO via Brevo ($secrets → $os.getenv). Remetente já validado no
-// painel Brevo: "Educação SST" <mentoria@educacaosst.com.br>.
-// NUNCA loga a chave. Retorna { ok: bool, erro: string }.
-// ------------------------------------------------------------------
+// Envio via Brevo (transacional). NUNCA logar a chave nem tokens.
 function mentEmailEnviarBrevo(toEmail, toName, subject, html) {
   var brevoKey = String($secrets.get('BREVO_API_KEY') || $os.getenv('BREVO_API_KEY') || '').trim()
   if (!brevoKey) {
@@ -396,7 +436,7 @@ function mentEmailEnviarBrevo(toEmail, toName, subject, html) {
       Accept: 'application/json',
     },
     body: JSON.stringify({
-      sender: { name: 'Educação SST', email: 'mentoria@educacaosst.com.br' },
+      sender: { name: 'Educação SST', email: MENT_EMAIL_SENDER },
       to: [{ email: toEmail, name: toName || '' }],
       subject: subject,
       htmlContent: html,
@@ -410,8 +450,8 @@ function mentEmailEnviarBrevo(toEmail, toName, subject, html) {
   return { ok: ok, status: res.statusCode, erro: ok ? '' : 'HTTP ' + res.statusCode }
 }
 
-// Registra em email_logs (email_type: mentoria_confirmacao | mentoria_lembrete24h |
-// mentoria_lembrete1h — valores criados pela migração 0161).
+// Log de envio em email_logs (email_type é select fechado; a migração 0161 já
+// adicionou mentoria_confirmacao | mentoria_lembrete24h | mentoria_lembrete1h).
 function mentEmailLogar(tipo, toEmail, toName, sent, userRel, errMsg) {
   try {
     var col = $app.findCollectionByNameOrId('email_logs')
@@ -429,7 +469,7 @@ function mentEmailLogar(tipo, toEmail, toName, sent, userRel, errMsg) {
   }
 }
 
-// Acrescenta entrada em log_integracao da reserva (máx. 30) — retry posterior.
+// log_integracao na reserva (append, máx 30 entradas)
 function mentEmailLogIntegracao(booking, entrada) {
   try {
     var atual = []
@@ -451,63 +491,8 @@ function mentEmailLogIntegracao(booking, entrada) {
   }
 }
 
-// Monta os dados da sessão a partir da reserva (relações user/mentor/mentorship).
-function mentEmailMontarOpcoes(booking) {
-  var o = {
-    mentoradoNome: '',
-    mentoradoEmail: '',
-    mentorNome: '',
-    mentorEmail: '',
-    mentorshipTitulo: '',
-    startAt: String(booking.getString('start_at') || ''),
-    meetLink: String(booking.getString('meet_link') || ''),
-    bookingId: String(booking.id || ''),
-  }
-  var userId = String(booking.getString('user') || '')
-  if (userId) {
-    try {
-      var u = $app.findRecordById('users', userId)
-      try {
-        o.mentoradoNome = String(u.getString('name') || '')
-      } catch (_) {}
-      try {
-        o.mentoradoEmail = String(u.getString('email') || '').trim()
-      } catch (_) {
-        o.mentoradoEmail = String(u.email() || '').trim()
-      }
-    } catch (uErr) {
-      console.error('[mentorship-email] usuário não encontrado: ' + userId)
-    }
-  }
-  var mentorId = String(booking.getString('mentor') || '')
-  if (mentorId) {
-    try {
-      var m = $app.findRecordById('mentors', mentorId)
-      o.mentorNome = String(m.getString('name') || '')
-      o.mentorEmail = String(m.getString('email') || '').trim()
-    } catch (mErr) {
-      console.error('[mentorship-email] mentor não encontrado: ' + mentorId)
-    }
-  }
-  var msId = String(booking.getString('mentorship') || '')
-  if (msId) {
-    try {
-      o.mentorshipTitulo = String($app.findRecordById('mentorships', msId).getString('title') || '')
-    } catch (msErr) {
-      console.error('[mentorship-email] mentorship não encontrado: ' + msId)
-    }
-  }
-  return o
-}
-
-// ------------------------------------------------------------------
-// (1) CONFIRMAÇÃO — mentorado + mentor. Idempotente pela flag
-// email_confirmacao_enviado da PRÓPRIA reserva: marcada SÓ quando AMBOS
-// disparam (ou quando o e-mail do mentor é dispensável por falta de e-mail
-// cadastrado). Falha → log_integracao na reserva e flag continua false →
-// retry permitido. Só envia quando link_status='ok'.
-// Retorna { ok, okMentorado, okMentor, jaEnviado }.
-// ------------------------------------------------------------------
+// (1)+(2) Confirmações (mentorado + mentor). Idempotente pela flag
+// email_confirmacao_enviado; envia SÓ com link_status='ok' e meet_link.
 function mentEmailsConfirmacao(booking) {
   var bookingId = String(booking.id || '')
   try {
@@ -530,9 +515,6 @@ function mentEmailsConfirmacao(booking) {
   var userRel = String(booking.getString('user') || '')
   var okMentorado = false
   var okMentor = false
-
-  // (1a) Mentorado — data/hora de Brasília, duração 60 min, nome do mentor,
-  // botão "Entrar na mentoria", orientações e política de reagendamento.
   if (o.mentoradoEmail) {
     try {
       var htmlM = mentEmailShell(
@@ -573,8 +555,6 @@ function mentEmailsConfirmacao(booking) {
   } else {
     console.error('[mentorship-email] booking=' + bookingId + ' sem e-mail do mentorado')
   }
-
-  // (1b) Mentor — data/hora, nome e e-mail do mentorado, link do Meet.
   if (o.mentorEmail) {
     try {
       var htmlT = mentEmailShell(
@@ -593,26 +573,17 @@ function mentEmailsConfirmacao(booking) {
         htmlT,
       )
       okMentor = rT.ok
-      mentEmailLogar('mentoria_confirmacao', o.mentorEmail, o.mentorNome, rT.ok, userRel, rT.erro)
+      mentEmailLogar('mentoria_confirmacao', o.mentorEmail, o.mentorNome, rT.ok, null, rT.erro)
     } catch (eT) {
       console.error('[mentorship-email] erro confirmação mentor: ' + eT.message)
-      mentEmailLogar(
-        'mentoria_confirmacao',
-        o.mentorEmail,
-        o.mentorNome,
-        false,
-        userRel,
-        eT.message,
-      )
+      mentEmailLogar('mentoria_confirmacao', o.mentorEmail, o.mentorNome, false, null, eT.message)
     }
   } else {
-    // Mentor sem e-mail cadastrado: dispensável — não trava a flag.
     okMentor = true
     console.log(
       '[mentorship-email] booking=' + bookingId + ' mentor sem e-mail — confirmação dispensada',
     )
   }
-
   var ambosOk = okMentorado && okMentor
   if (ambosOk) {
     try {
@@ -629,7 +600,7 @@ function mentEmailsConfirmacao(booking) {
   } else {
     mentEmailLogIntegracao(booking, {
       ts: new Date().toISOString(),
-      origem: 'mentorship_email_lib',
+      origem: 'ipag_webhook',
       acao: 'email_confirmacao',
       resultado: 'erro',
       erro:
@@ -639,28 +610,14 @@ function mentEmailsConfirmacao(booking) {
   return { ok: ambosOk, okMentorado: okMentorado, okMentor: okMentor }
 }
 
-// ------------------------------------------------------------------
-// (2) LEMBRETE 24h antes — mentorado + mentor, botão em destaque.
-// Idempotente pela flag lembrete_24h_enviado da reserva. O CRON que a
-// chama fica para a próxima rodada. Retorna { ok, okMentorado, okMentor }.
-// ------------------------------------------------------------------
+// (3)+(4) Lembretes — FUNÇÕES PRONTAS para o cron da próxima rodada (o cron
+// deve INLINAR esta lógica no callback; aqui fica a referência canônica).
 function mentEmailsLembrete24h(booking) {
-  var bookingId = String(booking.id || '')
-  try {
-    if (booking.getBool('lembrete_24h_enviado')) {
-      console.log('[mentorship-email] lembrete 24h já enviado p/ booking=' + bookingId)
-      return { ok: true, okMentorado: true, okMentor: true, jaEnviado: true }
-    }
-  } catch (_) {}
   var o = mentEmailMontarOpcoes(booking)
-  if (!o.meetLink) {
-    console.error('[mentorship-email] lembrete 24h sem meet_link: booking=' + bookingId)
-    return { ok: false, okMentorado: false, okMentor: false, erro: 'sem meet_link' }
-  }
   var userRel = String(booking.getString('user') || '')
   var okMentorado = false
   var okMentor = false
-
+  var erros = []
   if (o.mentoradoEmail) {
     try {
       var htmlM = mentEmailShell(
@@ -688,7 +645,8 @@ function mentEmailsLembrete24h(booking) {
         rM.erro,
       )
     } catch (eM) {
-      console.error('[mentorship-email] erro lembrete 24h mentorado: ' + eM.message)
+      okMentorado = false
+      erros.push('mentorado: ' + eM.message)
       mentEmailLogar(
         'mentoria_lembrete24h',
         o.mentoradoEmail,
@@ -717,56 +675,23 @@ function mentEmailsLembrete24h(booking) {
         htmlT,
       )
       okMentor = rT.ok
-      mentEmailLogar('mentoria_lembrete24h', o.mentorEmail, o.mentorNome, rT.ok, userRel, rT.erro)
+      mentEmailLogar('mentoria_lembrete24h', o.mentorEmail, o.mentorNome, rT.ok, null, rT.erro)
     } catch (eT) {
-      console.error('[mentorship-email] erro lembrete 24h mentor: ' + eT.message)
-      mentEmailLogar(
-        'mentoria_lembrete24h',
-        o.mentorEmail,
-        o.mentorNome,
-        false,
-        userRel,
-        eT.message,
-      )
-    }
-  } else {
-    okMentor = true
-  }
-
-  if (okMentorado && okMentor) {
-    try {
-      booking.set('lembrete_24h_enviado', true)
-      $app.save(booking)
-      console.log('[mentorship-email] lembrete 24h enviado p/ booking=' + bookingId)
-    } catch (flagErr) {
-      console.error('[mentorship-email] falha ao gravar lembrete_24h_enviado: ' + flagErr.message)
+      okMentor = false
+      erros.push('mentor: ' + eT.message)
+      mentEmailLogar('mentoria_lembrete24h', o.mentorEmail, o.mentorNome, false, null, eT.message)
     }
   }
+  if (erros.length) console.error('[mentorship-email] lembrete 24h com falhas: ' + erros.join('; '))
   return { ok: okMentorado && okMentor, okMentorado: okMentorado, okMentor: okMentor }
 }
 
-// ------------------------------------------------------------------
-// (3) LEMBRETE 1h antes — mentorado + mentor, botão em destaque.
-// Idempotente pela flag lembrete_1h_enviado da reserva. O CRON que a
-// chama fica para a próxima rodada. Retorna { ok, okMentorado, okMentor }.
-// ------------------------------------------------------------------
 function mentEmailsLembrete1h(booking) {
-  var bookingId = String(booking.id || '')
-  try {
-    if (booking.getBool('lembrete_1h_enviado')) {
-      console.log('[mentorship-email] lembrete 1h já enviado p/ booking=' + bookingId)
-      return { ok: true, okMentorado: true, okMentor: true, jaEnviado: true }
-    }
-  } catch (_) {}
   var o = mentEmailMontarOpcoes(booking)
-  if (!o.meetLink) {
-    console.error('[mentorship-email] lembrete 1h sem meet_link: booking=' + bookingId)
-    return { ok: false, okMentorado: false, okMentor: false, erro: 'sem meet_link' }
-  }
   var userRel = String(booking.getString('user') || '')
   var okMentorado = false
   var okMentor = false
-
+  var erros = []
   if (o.mentoradoEmail) {
     try {
       var htmlM = mentEmailShell(
@@ -781,7 +706,9 @@ function mentEmailsLembrete1h(booking) {
       var rM = mentEmailEnviarBrevo(
         o.mentoradoEmail,
         o.mentoradoNome,
-        'Começa em 1 hora: sua mentoria — Educação SST',
+        'Lembrete: sua mentoria começa em 1 hora — ' +
+          mentEmailDataCurta(o.startAt) +
+          ' — Educação SST',
         htmlM,
       )
       okMentorado = rM.ok
@@ -794,7 +721,8 @@ function mentEmailsLembrete1h(booking) {
         rM.erro,
       )
     } catch (eM) {
-      console.error('[mentorship-email] erro lembrete 1h mentorado: ' + eM.message)
+      okMentorado = false
+      erros.push('mentorado: ' + eM.message)
       mentEmailLogar(
         'mentoria_lembrete1h',
         o.mentoradoEmail,
@@ -819,91 +747,19 @@ function mentEmailsLembrete1h(booking) {
       var rT = mentEmailEnviarBrevo(
         o.mentorEmail,
         o.mentorNome,
-        'Começa em 1 hora: mentoria — Educação SST',
+        'Lembrete: mentoria começa em 1 hora — ' +
+          mentEmailDataCurta(o.startAt) +
+          ' — Educação SST',
         htmlT,
       )
       okMentor = rT.ok
-      mentEmailLogar('mentoria_lembrete1h', o.mentorEmail, o.mentorNome, rT.ok, userRel, rT.erro)
+      mentEmailLogar('mentoria_lembrete1h', o.mentorEmail, o.mentorNome, rT.ok, null, rT.erro)
     } catch (eT) {
-      console.error('[mentorship-email] erro lembrete 1h mentor: ' + eT.message)
-      mentEmailLogar('mentoria_lembrete1h', o.mentorEmail, o.mentorNome, false, userRel, eT.message)
-    }
-  } else {
-    okMentor = true
-  }
-
-  if (okMentorado && okMentor) {
-    try {
-      booking.set('lembrete_1h_enviado', true)
-      $app.save(booking)
-      console.log('[mentorship-email] lembrete 1h enviado p/ booking=' + bookingId)
-    } catch (flagErr) {
-      console.error('[mentorship-email] falha ao gravar lembrete_1h_enviado: ' + flagErr.message)
+      okMentor = false
+      erros.push('mentor: ' + eT.message)
+      mentEmailLogar('mentoria_lembrete1h', o.mentorEmail, o.mentorNome, false, null, eT.message)
     }
   }
+  if (erros.length) console.error('[mentorship-email] lembrete 1h com falhas: ' + erros.join('; '))
   return { ok: okMentorado && okMentor, okMentorado: okMentorado, okMentor: okMentor }
-}
-
-// ------------------------------------------------------------------
-// DRY-RUN [TESTE] — gera o HTML dos 4 e-mails com dados fictícios, SEM
-// tocar no Brevo, sem gravar flags, sem enviar nada. Usado apenas pela
-// rota de debug temporária (removida antes do commit).
-// ------------------------------------------------------------------
-function mentEmailsRenderTestes(t) {
-  return {
-    confirmacao_mentorado: mentEmailShell(
-      mentEmailOpcoesMentorado(
-        t,
-        'MENTORIA CONFIRMADA',
-        '📅',
-        'Sua mentoria está confirmada!',
-        'O pagamento foi confirmado e o link da sua sessão já está pronto. Confira os detalhes:',
-      ),
-    ),
-    confirmacao_mentor: mentEmailShell(
-      mentEmailOpcoesMentor(
-        t,
-        'NOVA SESSÃO CONFIRMADA',
-        '📅',
-        'Nova mentoria confirmada',
-        'Uma nova sessão de mentoria foi confirmada, com o pagamento já aprovado. Detalhes:',
-      ),
-    ),
-    lembrete24h_mentorado: mentEmailShell(
-      mentEmailOpcoesMentorado(
-        t,
-        'LEMBRETE — FALTA 1 DIA',
-        '⏰',
-        'Sua mentoria é amanhã!',
-        'Sua sessão de mentoria é <strong>amanhã</strong>. Confira os detalhes e se prepare com antecedência:',
-      ),
-    ),
-    lembrete24h_mentor: mentEmailShell(
-      mentEmailOpcoesMentor(
-        t,
-        'LEMBRETE — FALTA 1 DIA',
-        '⏰',
-        'Sua mentoria é amanhã!',
-        'Sua sessão de mentoria é <strong>amanhã</strong>. Dados da sessão:',
-      ),
-    ),
-    lembrete1h_mentorado: mentEmailShell(
-      mentEmailOpcoesMentorado(
-        t,
-        'LEMBRETE — COMEÇA EM 1H',
-        '⏰',
-        'Sua mentoria começa em 1 hora!',
-        'Sua sessão de mentoria começa em <strong>1 hora</strong>. Se ainda não fez, teste câmera e microfone e entre com antecedência:',
-      ),
-    ),
-    lembrete1h_mentor: mentEmailShell(
-      mentEmailOpcoesMentor(
-        t,
-        'LEMBRETE — COMEÇA EM 1H',
-        '⏰',
-        'Sua mentoria começa em 1 hora!',
-        'Sua sessão de mentoria começa em <strong>1 hora</strong>. Dados da sessão:',
-      ),
-    ),
-  }
 }

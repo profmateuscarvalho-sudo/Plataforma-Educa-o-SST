@@ -2420,6 +2420,27 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
                   '[ipag-webhook][mentorship] falha ao gravar link_status: ' + stErr1.message,
                 )
               }
+              // JSVM: mentMeetLogAppend do callback POST não é visível aqui
+              // (não é top-level) — mesma função, definida neste callback.
+              function mentMeetLogAppend(rec, entrada) {
+                var atual = []
+                try {
+                  var raw = String(rec.getString('log_integracao') || '').trim()
+                  if (raw !== '' && raw !== '[]' && raw !== 'null') {
+                    var parsed = JSON.parse(raw)
+                    if (parsed && typeof parsed === 'object' && parsed.length) atual = parsed
+                  }
+                } catch (_) {
+                  atual = []
+                }
+                atual.push(entrada)
+                while (atual.length > 30) atual.shift()
+                try {
+                  rec.set('log_integracao', atual)
+                } catch (setArrErr) {
+                  rec.set('log_integracao', JSON.stringify(atual))
+                }
+              }
               var entradaLog = {
                 ts: new Date().toISOString(),
                 origem: 'ipag_webhook',

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight, CalendarDays, Loader2 } from 'lucide-react'
+import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { formatBRL } from '@/lib/pricing'
 import { MentorshipHorarios } from '@/types'
@@ -96,8 +97,9 @@ interface Props {
   temDesconto: boolean
   /** Nome do mentor — vem da mentoria (detalhe já carregado pelo pai). */
   mentorNome?: string
-  /** Chamado com o slot escolhido — segue o fluxo atual de reserva. */
-  onReservar: (slot: SlotEscolhido) => void
+  /** Chamado com o slot escolhido — segue o fluxo atual de reserva. Pode
+   *  lançar; o calendário mostra loading no botão e toast de erro. */
+  onReservar: (slot: SlotEscolhido) => void | Promise<void>
   /** Mudou (ex.: 409 de reserva) → refetch dos horários do mês exibido. */
   refetchKey?: number
 }
@@ -176,14 +178,31 @@ export function CalendarioMentoria({
     setSlotSelecionado(slot)
   }
 
-  const reservar = () => {
-    if (!diaSelecionado || !slotEscolhido || !horarios) return
-    onReservar({
-      date: diaSelecionado,
-      time: slotEscolhido,
-      price: horarios.price,
-      priceSubscriber: horarios.price_subscriber,
-    })
+  // Botão "Reservar este horário": loading enquanto o pai processa (abre o
+  // checkout de reserva) e toast com a mensagem quando a chamada falha —
+  // antes, falha era silenciosa e o botão ficava morto sem reação.
+  const [reservando, setReservando] = useState(false)
+  const { toast } = useToast()
+
+  const reservar = async () => {
+    if (!diaSelecionado || !slotEscolhido || !horarios || reservando) return
+    setReservando(true)
+    try {
+      await onReservar({
+        date: diaSelecionado,
+        time: slotEscolhido,
+        price: horarios.price,
+        priceSubscriber: horarios.price_subscriber,
+      })
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Não foi possível iniciar a reserva',
+        description: err?.message || 'Tente novamente em instantes.',
+      })
+    } finally {
+      setReservando(false)
+    }
   }
 
   /* ---------- grade do mês (semanas × 7 dias) ---------- */
@@ -468,8 +487,17 @@ export function CalendarioMentoria({
                 <Button
                   className="w-full sm:w-auto h-12 px-8 rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none mt-4"
                   onClick={reservar}
+                  disabled={reservando}
+                  aria-busy={reservando}
                 >
-                  Reservar este horário
+                  {reservando ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
+                      Abrindo reserva…
+                    </>
+                  ) : (
+                    'Reservar este horário'
+                  )}
                 </Button>
               </div>
             )}

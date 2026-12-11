@@ -315,10 +315,10 @@ export default function Mentorias() {
             refetchKey={horariosRefetchKey}
           />
         </div>
+        {checkoutReservaNode}
       </div>
-      {checkoutReservaNode}
-    </div>
-  )
+    )
+  }
 
   // LISTAGEM: cabeçalho compacto + cards no topo + faixa fina de 3 passos
   return (
@@ -431,8 +431,9 @@ export default function Mentorias() {
         </section>
       </div>
 
-      {/* Checkout de RESERVA de slot (Parte 2B) — renderizado no topo do
-          componente via checkoutReservaNode (válido nas duas visões). */}
+      {/* Checkout de RESERVA de slot (Parte 2B) — renderizado também aqui,
+          para o caso raro de reserva aberta direto da listagem. */}
+      {checkoutReservaNode}
     </div>
   )
 }

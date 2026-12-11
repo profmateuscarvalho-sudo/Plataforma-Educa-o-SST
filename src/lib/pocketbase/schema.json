@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T01:45:11.710Z",
+  "generatedAt": "2026-12-11T02:12:56.187Z",
   "collections": [
     {
       "name": "users",
@@ -1090,7 +1090,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["pending", "paid", "failed"]
+          "selectValues": ["pending", "paid", "failed", "expired"]
         },
         {
           "name": "ipag_id",
@@ -4388,6 +4388,32 @@
         "CREATE INDEX idx_mentorship_slots_ms ON mentorship_slots (mentorship, start_at)",
         "CREATE INDEX idx_mentorship_slots_status ON mentorship_slots (mentorship, status)"
       ]
+    },
+    {
+      "name": "app_settings",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "key",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "value",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
     }
   ]
 }

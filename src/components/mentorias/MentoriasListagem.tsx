@@ -208,19 +208,24 @@ export function MentoriasListagem({ mentorships, temDesconto, onAbrir }: Mentori
         </div>
       )}
 
-      {comVagas > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-          {mentorships.map((m) => (
-            <MentoriaComHorarios
-              key={m.id}
-              mentoria={m}
-              temDesconto={temDesconto}
-              onAbrir={onAbrir}
-              onResolved={onResolved}
-            />
-          ))}
-        </div>
-      )}
+      {/* Cards SEMPRE montados: cada um consulta a rota pública de horários e se
+          resolve sozinho (card visível ou null). Condicionar a renderização a
+          comVagas travava a página num spinner infinito — sem card montado,
+          nenhuma consulta a /horarios disparava e onResolved nunca era chamado
+          (deadlock: estado só mudava com card montado, card só aparecia com
+          estado mudado). A rota /backend/v1/mentorias/{id}/horarios é pública
+          (sem auth), então funciona igual deslogado. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+        {mentorships.map((m) => (
+          <MentoriaComHorarios
+            key={m.id}
+            mentoria={m}
+            temDesconto={temDesconto}
+            onAbrir={onAbrir}
+            onResolved={onResolved}
+          />
+        ))}
+      </div>
 
       {semNenhumaVaga && (
         <div className="max-w-xl mx-auto bg-white rounded-[28px] border border-[#E4DED1] shadow-[0_8px_24px_rgba(28,27,24,0.04)] p-8 sm:p-10 text-center">

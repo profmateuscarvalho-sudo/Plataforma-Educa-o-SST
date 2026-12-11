@@ -189,6 +189,36 @@ export default function Mentorias() {
     [user, navigate],
   )
 
+  // Checkout de RESERVA de slot (Parte 2B): price/price_subscriber vêm da rota
+  // pública de horários — calculados no servidor, nunca no cliente. Renderizado
+  // em AMBAS as visões (detalhe e listagem): ficava só na listagem e, na visão
+  // de detalhe (onde está o calendário), clicar em "Reservar este horário"
+  // mudava o estado sem abrir nada — nenhuma requisição, nenhum erro (v0.0.465).
+  const checkoutReservaNode = reservaCheckout ? (
+    <CheckoutModal
+      isOpen={checkoutReservaAberto}
+      setIsOpen={setCheckoutReservaAberto}
+      itemTitle={detalhe?.title || 'Mentoria'}
+      price={
+        showMentorshipDiscount
+          ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
+          : reservaCheckout.price
+      }
+      mentorshipId={undefined}
+      reservaMentoria={{
+        mentorshipId: reservaCheckout.mentorshipId,
+        date: reservaCheckout.date,
+        time: reservaCheckout.time,
+        price: showMentorshipDiscount
+          ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
+          : reservaCheckout.price,
+        priceSubscriber: reservaCheckout.priceSubscriber,
+        onConflict: reservaCheckout.onConflict,
+      }}
+      onPaid={() => setHorariosRefetchKey((k) => k + 1)}
+    />
+  ) : null
+
   if (loading)
     return (
       <div className="min-h-dvh bg-[#FAF8F3] flex items-center justify-center">
@@ -286,8 +316,9 @@ export default function Mentorias() {
           />
         </div>
       </div>
-    )
-  }
+      {checkoutReservaNode}
+    </div>
+  )
 
   // LISTAGEM: cabeçalho compacto + cards no topo + faixa fina de 3 passos
   return (
@@ -400,31 +431,8 @@ export default function Mentorias() {
         </section>
       </div>
 
-      {/* Checkout de RESERVA de slot (Parte 2B): price/price_subscriber vêm da
-          rota pública de horários — calculados no servidor, nunca no cliente. */}
-      {reservaCheckout && (
-        <CheckoutModal
-          isOpen={checkoutReservaAberto}
-          setIsOpen={setCheckoutReservaAberto}
-          itemTitle={detalhe?.title || 'Mentoria'}
-          price={
-            showMentorshipDiscount
-              ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
-              : reservaCheckout.price
-          }
-          mentorshipId={undefined}
-          reservaMentoria={{
-            mentorshipId: reservaCheckout.mentorshipId,
-            date: reservaCheckout.date,
-            time: reservaCheckout.time,
-            price: showMentorshipDiscount
-              ? (reservaCheckout.priceSubscriber ?? reservaCheckout.price)
-              : reservaCheckout.price,
-            priceSubscriber: reservaCheckout.priceSubscriber,
-            onConflict: reservaCheckout.onConflict,
-          }}
-        />
-      )}
+      {/* Checkout de RESERVA de slot (Parte 2B) — renderizado no topo do
+          componente via checkoutReservaNode (válido nas duas visões). */}
     </div>
   )
 }

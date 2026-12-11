@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { CheckoutModal } from '@/components/CheckoutModal'
 import { PageHeader } from '@/components/PageHeader'
 import { WaitlistModal } from '@/components/WaitlistModal'
-import { MentorshipSlotCalendar } from '@/components/mentorias/MentorshipSlotCalendar'
+import { CalendarioMentoria } from '@/components/mentorias/CalendarioMentoria'
+import { useMentorshipHorarios } from '@/hooks/use-mentorship-horarios'
+import { cn } from '@/lib/utils'
 import { getMentorships } from '@/services/mentorships'
 import { getMentors } from '@/services/mentors'
 import { Mentorship, Mentor } from '@/types'
@@ -61,6 +63,39 @@ export default function Mentorias() {
 
   const detalhe = mentorships.find((m) => m.id === mentorshipId) || null
   const aberto = !!detalhe
+
+  // Horários da mentoria em detalhe — rota pública /backend/v1/mentorias/{id}/
+  // horarios; price/price_subscriber vêm do servidor, nunca recalculados aqui.
+  const {
+    horarios,
+    loading: loadingHorarios,
+    error: erroHorarios,
+    fetchMes,
+  } = useMentorshipHorarios(detalhe?.id || null)
+
+  // Seletor de mentor: com MAIS DE UM mentor ativo no catálogo, cards com
+  // foto, nome e temas aparecem antes do calendário; com um só, direto.
+  const [mentorFiltro, setMentorFiltro] = useState<string | null>(null)
+  const mentoresCatalogo = useMemo(() => {
+    const map = new Map<
+      string,
+      { nome: string; foto?: string; temas: string; mentoria: Mentorship }
+    >()
+    for (const m of mentorships) {
+      const nome = (m.mentor_name || '').trim()
+      if (!nome || map.has(nome)) continue
+      map.set(nome, {
+        nome,
+        foto: m.mentor_photo || undefined,
+        temas: m.expand?.mentor?.topics || m.title,
+        mentoria: m,
+      })
+    }
+    return Array.from(map.values())
+  }, [mentorships])
+  const mentorshipsVisiveis = mentorFiltro
+    ? mentorships.filter((m) => (m.mentor_name || '').trim() === mentorFiltro)
+    : mentorships
 
   // Abre/fecha a visão de detalhe da mentoria (query ?mentoria=id), sem perder
   // a página/scroll de onde veio.
@@ -235,12 +270,18 @@ export default function Mentorias() {
             </div>
           </section>
 
-          {/* Calendário público de slots (Parte 2A) */}
-          <MentorshipSlotCalendar
-            mentorshipId={detalhe.id}
-            precoCheio={detalhe.price || 0}
+          {/* Calendário mensal de reserva (substitui a lista de horários) */}
+          <CalendarioMentoria
+            horarios={horarios}
+            loading={loadingHorarios}
+            error={erroHorarios}
+            fetchMes={fetchMes}
             preSelecionado={preSelecionado}
-            onReservar={aoReservar}
+            temDesconto={showMentorshipDiscount}
+            mentorNome={detalhe.mentor_name}
+            onReservar={(slot) =>
+              aoReservar(detalhe.id, slot.date, slot.time, slot.price, slot.priceSubscriber)
+            }
             refetchKey={horariosRefetchKey}
           />
         </div>
@@ -353,10 +394,66 @@ export default function Mentorias() {
             </div>
           ) : (
             <div className="space-y-12">
-              {/* Mentorias com vagas abertas */}
-              {mentorships.length > 0 && (
+              {/* Seletor de mentor — só quando há mais de um mentor no catálogo */}
+              {mentoresCatalogo.length > 1 && (
+                <div>
+                  <h3 className="text-xl sm:text-2xl font-serif font-semibold text-[#1C1B18] mb-6">
+                    Escolha o seu mentor
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {mentoresCatalogo.map((mt) => {
+                      const ativo = mentorFiltro === mt.nome
+                      return (
+                        <button
+                          key={mt.nome}
+                          type="button"
+                          aria-pressed={ativo}
+                          onClick={() => setMentorFiltro(ativo ? null : mt.nome)}
+                          className={cn(
+                            'text-left bg-white rounded-[28px] overflow-hidden border shadow-[0_8px_24px_rgba(28,27,24,0.04)] transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F33]',
+                            ativo
+                              ? 'border-[#173F33] ring-2 ring-[#173F33]'
+                              : 'border-[#E4DED1] hover:border-[#173F33]',
+                          )}
+                        >
+                          {mt.foto ? (
+                            <div className="aspect-[4/3] overflow-hidden bg-[#FAF8F3]">
+                              <img
+                                src={safeFileUrl(mt.mentoria, mt.foto)}
+                                alt={mt.nome}
+                                width={640}
+                                height={480}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          ) : (
+                            <div className="aspect-[4/3] bg-[#173F33] flex items-center justify-center text-[#FAF8F3]">
+                              <Users className="w-12 h-12 text-[#FDBE2D]" aria-hidden="true" />
+                            </div>
+                          )}
+                          <div className="p-5">
+                            <h4 className="text-lg font-serif font-semibold text-[#1C1B18]">
+                              {mt.nome}
+                            </h4>
+                            <p className="text-xs uppercase tracking-wider text-[#173F33] font-bold mt-1">
+                              {mt.temas}
+                            </p>
+                            <span className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#173F33]">
+                              {ativo ? 'Selecionado' : 'Ver horários'}
+                              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                            </span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Mentorias com vagas abertas (filtradas pelo mentor escolhido) */}
+              {mentorshipsVisiveis.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                  {mentorships.map((m) => (
+                  {mentorshipsVisiveis.map((m) => (
                     <div
                       key={m.id}
                       className="bg-white rounded-[28px] overflow-hidden border border-[#E4DED1] shadow-[0_8px_24px_rgba(28,27,24,0.04)] flex flex-col hover:shadow-lg transition-all duration-300 group"

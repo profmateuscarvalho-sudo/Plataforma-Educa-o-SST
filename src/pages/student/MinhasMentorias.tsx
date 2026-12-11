@@ -31,7 +31,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
-import { MentorshipSlotCalendar } from '@/components/mentorias/MentorshipSlotCalendar'
+import { CalendarioMentoria } from '@/components/mentorias/CalendarioMentoria'
 import {
   CalendarDays,
   Clock,
@@ -275,9 +275,8 @@ function ReagendarDialog({ booking, open, onOpenChange, onConfirmado }: Reagenda
           <>
             <CalendarioReagendar
               mentorshipId={mentorshipId}
-              precoCheio={precoCheio}
+              mentorNome={booking?.expand?.mentor?.name || undefined}
               temDesconto={temDesconto}
-              salvando={salvando}
               onEscolherSlot={reagendar}
             />
             <DialogFooter className="sm:justify-start">
@@ -299,15 +298,13 @@ function ReagendarDialog({ booking, open, onOpenChange, onConfirmado }: Reagenda
 /** Embala o calendário público, resolvendo o slotId (não só date/hora). */
 function CalendarioReagendar({
   mentorshipId,
-  precoCheio,
+  mentorNome,
   temDesconto,
-  salvando,
   onEscolherSlot,
 }: {
   mentorshipId: string
-  precoCheio: number
+  mentorNome?: string
   temDesconto: boolean
-  salvando: boolean
   onEscolherSlot: (date: string, time: string) => void
 }) {
   const { horarios, loading, error, fetchMes } = useMentorshipHorarios(mentorshipId)
@@ -328,10 +325,14 @@ function CalendarioReagendar({
           Nenhum horário disponível no momento. Fale com a equipe para novas datas.
         </p>
       ) : (
-        <MentorshipSlotCalendar
-          mentorshipId={mentorshipId}
-          precoCheio={precoCheio}
-          onReservar={(_id, date, time) => onEscolherSlot(date, time)}
+        <CalendarioMentoria
+          horarios={horarios}
+          loading={loading}
+          error={error}
+          fetchMes={fetchMes}
+          temDesconto={temDesconto}
+          mentorNome={mentorNome}
+          onReservar={(slot) => onEscolherSlot(slot.date, slot.time)}
         />
       )}
     </div>

@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { ChevronLeft, ChevronRight, CalendarDays, Clock, User, GraduationCap } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CalendarDays, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { BACKEND_URL } from '@/lib/constants'
+import { formatBRL } from '@/lib/pricing'
+import { MentorshipHorarios } from '@/types'
 
 // ---------------------------------------------------------------------------
 // CALENDÁRIO MENSAL DE RESERVA DE MENTORIA
 // Substitui a antiga lista de horários: grade do mês com navegação entre
-// meses. Dias com horário livre ficam VERDES (cliques); dias sem horário
+// meses. Dias com horário livre ficam VERDES (clicáveis); dias sem horário
 // cinza/desabilitados; datas passadas bloqueadas; HOJE destacado. Clicar num
 // dia verde mostra os horários livres daquele dia como botões verdes; ao
 // escolher um, aparece o resumo (mentor, data, hora de Brasília, duração e
@@ -53,13 +54,13 @@ function somarMeses(mes: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-/** "2026-01-15" → dia da semana (0=dom) pelo relógio de Brasília. */
+/** "2026-01-15" → dia da semana (0=dom), independente do relógio local. */
 function diaSemanaUtc(dateIso: string): number {
   const [ano, mes, dia] = dateIso.split('-').map(Number)
   return new Date(Date.UTC(ano, mes - 1, dia, 12)).getUTCDay()
 }
 
-/** "2026-01-15" → número de dias do mês. */
+/** "2026-01" → número de dias do mês. */
 function diasNoMes(mes: string): number {
   const [ano, m] = mes.split('-').map(Number)
   return new Date(Date.UTC(ano, m, 0)).getUTCDate()
@@ -75,39 +76,16 @@ function formatarDiaLegivel(dateIso: string): string {
     .toLowerCase()} ${ano}`
 }
 
-/** Formata centavos → "R$ 1.234,56" (mesma regra do resto da plataforma). */
-function formatBRL(valor: number): string {
-  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor || 0)
-}
-
-/* ---------- tipos do payload do servidor ---------- */
-
-export interface SlotResumo {
-  /** Mentor (nome, foto, temas) — já resolvido no servidor. */
-  mentor_id: string
-  mentor_name: string
-  mentor_photo?: string
-  mentor_topics?: string
-  /** Mentoria dona do slot. */
-  mentorship_id: string
-  mentorship_title: string
+export interface SlotEscolhido {
   date: string // "AAAA-MM-DD" (Brasília)
   time: string // "HH:MM" (Brasília)
-  session_minutes: number
   price: number
-  price_subscriber: number
+  priceSubscriber?: number
 }
 
 interface Props {
-  /** Horários livres do mês — payload de GET .../slots (ou .../horarios). */
-  horarios: {
-    mes: string
-    days: { date: string; slots: string[] }[]
-    price: number
-    price_subscriber: number
-    session_minutes?: number
-    mentor_id?: string
-  } | null
+  /** Horários livres do mês — payload de GET /backend/v1/mentorias/{id}/horarios. */
+  horarios: MentorshipHorarios | null
   loading: boolean
   error: string | null
   /** Carrega o mês (AAAA-MM) — navegação entre meses. */
@@ -116,8 +94,10 @@ interface Props {
   preSelecionado?: { date: string; slot: string } | null
   /** Prata/Ouro: exibe o valor com desconto (price_subscriber do servidor). */
   temDesconto: boolean
+  /** Nome do mentor — vem da mentoria (detalhe já carregado pelo pai). */
+  mentorNome?: string
   /** Chamado com o slot escolhido — segue o fluxo atual de reserva. */
-  onReservar: (slot: SlotResumo) => void
+  onReservar: (slot: SlotEscolhido) => void
   /** Mudou (ex.: 409 de reserva) → refetch dos horários do mês exibido. */
   refetchKey?: number
 }
@@ -129,6 +109,7 @@ export function CalendarioMentoria({
   fetchMes,
   preSelecionado,
   temDesconto,
+  mentorNome,
   onReservar,
   refetchKey = 0,
 }: Props) {
@@ -140,16 +121,15 @@ export function CalendarioMentoria({
   const limiteFuturo = somarMeses(mesAtualSp(), MESES_LIMITE)
 
   // Mapa dia → horários livres (payload do servidor, fuso de Brasília).
-  const mapaDias = new Map<string, string[]>()
-  if (horarios) {
-    for (const dia of horarios.days) mapaDias.set(dia.date, dia.slots)
-  }
+  const mapaDias = useMemo(() => {
+    const map = new Map<string, string[]>()
+    if (horarios) {
+      for (const dia of horarios.days) map.set(dia.date, dia.slots)
+    }
+    return map
+  }, [horarios])
 
   // Refetch quando a chave muda (ex.: 409 — "este horário acabou de ser reservado")
-  if (refetchKey > 0) {
-    // via useEffect abaixo — refetchKey dispara o efeito
-  }
-
   useEffect(() => {
     if (refetchKey > 0) fetchMes(mesExibido)
     // fetchMes é estável (useCallback no chamador); mesExibido intencional:
@@ -186,7 +166,7 @@ export function CalendarioMentoria({
     }
     // Roda quando a pré-seleção ou o payload do mês chega.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preSelecionado && preSelecionado.date, preSelecionado && preSelecionado.slot, !!horarios])
+  }, [preSelecionado?.date, preSelecionado?.slot, horarios])
 
   const slotsDia = diaSelecionado ? (mapaDias.get(diaSelecionado) ?? []) : []
   const slotEscolhido =
@@ -199,18 +179,10 @@ export function CalendarioMentoria({
   const reservar = () => {
     if (!diaSelecionado || !slotEscolhido || !horarios) return
     onReservar({
-      mentor_id: horarios.mentor_id || '',
-      mentor_name: '',
-      mentor_photo: undefined,
-      mentor_topics: undefined,
-      mentorship_id: horarios.mentorship_id,
-      mentorship_title: '',
       date: diaSelecionado,
       time: slotEscolhido,
-      session_minutes: horarios.session_minutes ?? 60,
       price: horarios.price,
-      price_subscriber: horarios.price_subscriber,
-      onConflict: horarios.onConflict,
+      priceSubscriber: horarios.price_subscriber,
     })
   }
 
@@ -302,8 +274,7 @@ export function CalendarioMentoria({
             className="rounded-full border-[#E4DED1] text-[#1C1B18] hover:bg-[#FAF8F3]"
             disabled={!podeAvancar || loading}
             onClick={() => navegarMes(1)}
-            aria-label="Prôximo mês"
-            aria-relevant="true"
+            aria-label="Próximo mês"
           >
             <ChevronRight className="w-4 h-4" />
           </Button>
@@ -331,7 +302,7 @@ export function CalendarioMentoria({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2" role="row">
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2">
               {DIAS_SEMANA_PT.map((d) => (
                 <div
                   key={d}
@@ -342,7 +313,7 @@ export function CalendarioMentoria({
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2" role="grid">
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
               {semanas.map((linha, i) => (
                 <div key={i} className="contents">
                   {linha.map((c, j) => {
@@ -461,7 +432,7 @@ export function CalendarioMentoria({
                 <dl className="text-sm text-[#1C1B18] space-y-1.5">
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#5F5A4F]">Mentor</dt>
-                    <dd className="font-bold">{mentorNome}</dd>
+                    <dd className="font-bold">{mentorNome || 'Mentor'}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#5F5A4F]">Data</dt>
@@ -496,7 +467,7 @@ export function CalendarioMentoria({
                 </dl>
                 <Button
                   className="w-full sm:w-auto h-12 px-8 rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none mt-4"
-                  onClick={() => onReservar()}
+                  onClick={reservar}
                 >
                   Reservar este horário
                 </Button>

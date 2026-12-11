@@ -500,6 +500,15 @@ export default function AdminVendas() {
                           </td>
                           <td className="p-3">
                             <Badge className={st.cls}>{st.label}</Badge>
+                            {(v.status === 'failed' || v.status === 'canceled') &&
+                              (v.payment_code || v.payment_message) && (
+                                <p className="mt-1 text-xs text-rose-700 max-w-[260px]">
+                                  <span className="font-semibold">
+                                    {v.payment_code ? `[${v.payment_code}] ` : ''}
+                                  </span>
+                                  {v.payment_message}
+                                </p>
+                              )}
                           </td>
                           <td className="p-3 whitespace-nowrap">{v.vencimento || '—'}</td>
                           <td className="p-3 text-slate-400 text-xs max-w-[120px] truncate">

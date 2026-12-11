@@ -242,6 +242,37 @@ routerAdd(
       authBase64 = String.fromCharCode.apply(null, bytes)
     }
 
+    // LIMITE DE TENTATIVAS DE CARTÃO (v0.0.440): no máximo 3 tentativas
+    // recusadas por usuário a cada 30 minutos (contagem server-side em
+    // payments: status='failed' criados na janela — toda cobrança deste
+    // endpoint é cartão). Na 4ª, recusa ANTES de chamar o iPag e orienta Pix.
+    var cutoffCard =
+      new Date(Date.now() - 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 23) + 'Z'
+    var recentFails = []
+    try {
+      recentFails = $app.findRecordsByFilter(
+        'payments',
+        "user = '" + userId + "' && status = 'failed' && created >= '" + cutoffCard + "'",
+        '-created',
+        10,
+        0,
+      )
+    } catch (limErr) {
+      console.error('[ipag-pay][limite] falha ao contar tentativas: ' + limErr.message)
+    }
+    if (recentFails.length >= 3) {
+      console.log(
+        '[ipag-pay][limite] ' +
+          recentFails.length +
+          ' recusas de cartão nos últimos 30min — bloqueando 4ª tentativa p/ user=' +
+          userId,
+      )
+      throw new ApiError(
+        429,
+        'Limite de tentativas de cartão atingido. Por segurança, o pagamento com cartão está temporariamente indisponível para você. Pague no Pix com 20% de desconto — a liberação é imediata.',
+      )
+    }
+
     // Cria o registro de pagamento pendente (order_id vem do próprio registro)
     var paymentsCol = $app.findCollectionByNameOrId('payments')
     var paymentRecord = new Record(paymentsCol)
@@ -363,14 +394,10 @@ routerAdd(
       }
     } catch (_) {}
     productTitle = productTitle.trim().slice(0, 60)
+    // FATURA DO CARTÃO (v0.0.440): SEMPRE o fixo "EDUCACAOSST" — curto, sem
+    // acento/espaço. A descrição do produto NÃO vai para a fatura (só no log
+    // server-side acima), para não estourar o limite do softdescriptor.
     var soft = 'EDUCACAOSST'
-    if (productTitle) {
-      var compact = productTitle
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, '')
-        .slice(0, 16)
-      if (compact) soft = compact
-    }
 
     // Monta o customer somente com os campos presentes (ausente ≠ string vazia)
     var custPayload = {}
@@ -526,11 +553,114 @@ routerAdd(
         reason = reason.split(apiKey).join('****')
       }
 
+      // Grava código + mensagem da recusa no payment (painel Vendas exibe).
+      var fraudCode = ''
+      try {
+        if (/F1|antifraude|anti-fraude|antifraud|fraud/i.test(reason) || /F1/.test(rawFail)) {
+          fraudCode = 'F1'
+        }
+      } catch (_) {}
       try {
         var recRefused = $app.findRecordById('payments', paymentRecordId)
         recRefused.set('status', 'failed')
+        recRefused.set('payment_code', fraudCode || 'HTTP_' + res.statusCode)
+        recRefused.set('payment_message', reason || 'Pagamento recusado pelo iPag.')
         $app.save(recRefused)
       } catch (_) {}
+
+      // E-MAIL AO ADMIN em recusa por ANTIFRAUDE (F1): nome, e-mail, telefone,
+      // produto, valor e motivo. Brevo direto ($secrets BREVO_API_KEY — mesmo
+      // padrão do painel de Vendas). Idempotência: no máximo 1 aviso por
+      // cliente a cada 30 minutos, via email_logs (email_type='antifraud_alert').
+      if (fraudCode) {
+        var alreadyAlerted = false
+        var cutoffAlert =
+          new Date(Date.now() - 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 23) + 'Z'
+        try {
+          alreadyAlerted =
+            $app.findRecordsByFilter(
+              'email_logs',
+              "user = '" +
+                userId +
+                "' && email_type = 'antifraud_alert' && created >= '" +
+                cutoffAlert +
+                "'",
+              '-created',
+              1,
+              0,
+            ).length > 0
+        } catch (alDupErr) {
+          console.error('[ipag-pay][antifraude] falha ao checar duplicidade: ' + alDupErr.message)
+        }
+        if (!alreadyAlerted) {
+          var brevoKeyA = String(
+            $secrets.get('BREVO_API_KEY') || $os.getenv('BREVO_API_KEY') || '',
+          ).trim()
+          var alertSent = false
+          var alertErrMsg = ''
+          if (brevoKeyA) {
+            var alertHtml =
+              '<p>Um pagamento com cartão foi recusado pela análise de segurança (código ' +
+              fraudCode +
+              ').</p><ul>' +
+              '<li><b>Cliente:</b> ' +
+              (custName || '—') +
+              '</li>' +
+              '<li><b>E-mail:</b> ' +
+              (custEmail || '—') +
+              '</li>' +
+              '<li><b>Telefone:</b> ' +
+              (custPhone || '—') +
+              '</li>' +
+              '<li><b>Produto:</b> ' +
+              (productTitle || productType) +
+              '</li>' +
+              '<li><b>Valor:</b> R$ ' +
+              serverAmount.toFixed(2).replace('.', ',') +
+              '</li>' +
+              '<li><b>Motivo (iPag):</b> ' +
+              reason +
+              '</li></ul>'
+            try {
+              var alertRes = $http.send({
+                url: 'https://api.brevo.com/v3/smtp/email',
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'api-key': brevoKeyA },
+                body: JSON.stringify({
+                  sender: { name: 'Educação SST', email: 'noreply@educacaosst.com.br' },
+                  to: [{ email: 'mateus@educacaosst.com.br', name: 'Mateus' }],
+                  subject: '[ANTIFRAUDE] Cartão recusado na análise de segurança',
+                  htmlContent: alertHtml,
+                }),
+                timeout: 8,
+              })
+              alertSent = alertRes.statusCode >= 200 && alertRes.statusCode < 300
+              if (!alertSent) alertErrMsg = 'Brevo status=' + alertRes.statusCode
+            } catch (alertHttpErr) {
+              alertErrMsg = alertHttpErr.message
+            }
+          } else {
+            alertErrMsg = 'BREVO_API_KEY ausente'
+          }
+          try {
+            var logsColA = $app.findCollectionByNameOrId('email_logs')
+            var logA = new Record(logsColA)
+            logA.set('recipient_email', 'mateus@educacaosst.com.br')
+            logA.set('recipient_name', 'Mateus')
+            logA.set('email_type', 'antifraud_alert')
+            logA.set('sent', alertSent)
+            if (alertSent) logA.set('sent_at', new Date().toISOString())
+            logA.set('error_message', alertErrMsg)
+            logA.set('user', String(userId))
+            $app.save(logA)
+          } catch (logAErr) {
+            console.error('[ipag-pay][antifraude] falha ao gravar email_log: ' + logAErr.message)
+          }
+          console.log(
+            '[ipag-pay][antifraude] alerta admin: sent=' + alertSent + ' err=' + alertErrMsg,
+          )
+        }
+      }
       throw new ApiError(402, reason || 'Pagamento recusado, tente outro cartão.')
     }
 
@@ -565,7 +695,28 @@ routerAdd(
     }
 
     if (mappedStatus === 'failed') {
-      throw new ApiError(402, 'Pagamento recusado, tente outro cartão.')
+      // Transação enviada mas recusada pelo iPag: grava código + mensagem.
+      try {
+        var recFailSt = $app.findRecordById('payments', paymentRecordId)
+        recFailSt.set('payment_code', rawStatus || 'failed')
+        recFailSt.set('payment_message', rawStatus || 'Pagamento recusado pelo iPag.')
+        $app.save(recFailSt)
+      } catch (failStErr) {
+        console.error(
+          '[ipag-pay] falha ao gravar motivo da recusa: ' +
+            (failStErr && failStErr.message ? failStErr.message : failStErr),
+        )
+      }
+      if (String(rawStatus).toUpperCase().indexOf('F1') !== -1) {
+        throw new ApiError(
+          402,
+          'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix com 20% de desconto — a liberação é imediata.',
+        )
+      }
+      throw new ApiError(
+        402,
+        'Pagamento recusado pelo banco. Verifique o limite ou use outro meio.',
+      )
     }
     if (mappedStatus === 'pending') {
       return e.json(200, {

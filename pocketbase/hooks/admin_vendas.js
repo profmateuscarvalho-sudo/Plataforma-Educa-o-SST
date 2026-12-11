@@ -358,6 +358,20 @@ routerAdd(
         email: email,
         telefone: telefone,
         vencimento: venc,
+        payment_code: (() => {
+          try {
+            return String(p.get('payment_code') || '')
+          } catch (_) {
+            return ''
+          }
+        })(),
+        payment_message: (() => {
+          try {
+            return String(p.get('payment_message') || '')
+          } catch (_) {
+            return ''
+          }
+        })(),
       }
     }
 

@@ -149,7 +149,90 @@ export function CheckoutModal({
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null)
   const [cpfValue, setCpfValue] = useState('')
   const [cpfError, setCpfError] = useState<string | null>(null)
+  // Recusa do cartão (aviso visível dentro do modal, com o botão Pix):
+  // { mensagem traduzida, origem: 'fraude' | 'limite' | 'dados' | 'outro' }
+  const [cardRefusal, setCardRefusal] = useState<{ msg: string; origem: string } | null>(null)
   const { toast } = useToast()
+
+  // Sanitização (padrão dos hooks): o iPag ecoa valores enviados (CVV entre
+  // crases, números longos). Nunca exibir/logar o valor bruto.
+  function sanitizeIpagText(txt: unknown): string {
+    const raw = txt instanceof Error ? String((txt as Error).message || txt) : String(txt || '')
+    return raw
+      .replace(/[`'"]\s*\d{3,4}\s*[`'"]/g, '****')
+      .replace(/\b\d{3,4}\b/g, '****')
+      .replace(/\d{12,}/g, (m) => '****' + m.slice(-4))
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+
+  // Traduz a recusa do iPag para uma mensagem clara em português. Prioridade:
+  // o texto sanitizado devolvido pelo servidor (que já vem tratado), com
+  // detecção de código de antifraude (F1) e de erro de dados do cartão.
+  function traduzirRecusa(err: any): { msg: string; origem: string } {
+    const status = err?.status ?? err?.response?.status ?? err?.data?.code
+    const serv = sanitizeIpagText(err?.message || err?.data?.message || '')
+
+    // Dados inválidos do cartão (tokenização ou cobrança): CVV/validade.
+    const servLower = serv.toLowerCase()
+    if (/cvv|cvc|código de seguran/.test(servLower)) {
+      return {
+        msg: 'CVV inválido. Verifique o código de segurança impresso no cartão.',
+        origem: 'dados',
+      }
+    }
+    if (/expir|validade|expiry|invalid month|invalid year/.test(servLower)) {
+      return {
+        msg: 'Validade do cartão inválida ou expirada. Verifique a data impressa no cartão.',
+        origem: 'dados',
+      }
+    }
+    if (/n[úu]mero (do cart[ãa]o|of card)|invalid card number|card number/.test(servLower)) {
+      return {
+        msg: 'Número do cartão inválido. Confira os dígitos e tente novamente.',
+        origem: 'dados',
+      }
+    }
+    if (/holder|titular/.test(servLower)) {
+      return {
+        msg: 'Nome do titular inválido. Preencha exatamente como está impresso no cartão.',
+        origem: 'dados',
+      }
+    }
+    // Antifraude do iPag: código F1 (ou menção a antifraude/análise de segurança).
+    if (
+      /F1/i.test(err?.message || '') ||
+      /antifraude|anti-fraude|antifraud|an[áa]lise de seguran/.test(servLower)
+    ) {
+      return {
+        msg: 'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix com 20% de desconto — a liberação é imediata.',
+        origem: 'fraude',
+      }
+    }
+    // Recusa do servidor (429): limite de tentativas — só Pix por 30 min.
+    if (status === 429 || /limite de tentativas/i.test(serv)) {
+      return {
+        msg:
+          (serv || 'Limite de tentativas de cartão atingido. ') +
+          (!serv || /pix/i.test(serv)
+            ? ''
+            : ' Pague no Pix com 20% de desconto — a liberação é imediata.'),
+        origem: 'limite',
+      }
+    }
+    // Saldo/limite do banco emissor.
+    if (/saldo|limite|insufficient|not authorized|n[ãa]o autorizad|denied|refus/.test(servLower)) {
+      return {
+        msg: 'Pagamento não autorizado pelo banco. Verifique o limite ou use outro meio.',
+        origem: 'limite',
+      }
+    }
+    // Fallback: mensagem do servidor (402) ou genérica.
+    return {
+      msg: serv || 'Pagamento não autorizado pelo banco. Verifique o limite ou use outro meio.',
+      origem: 'outro',
+    }
+  }
   const { user, refreshUser } = useAuth()
 
   useEffect(() => {
@@ -161,6 +244,7 @@ export function CheckoutModal({
       setActivePaymentId(null)
       setCpfValue('')
       setCpfError(null)
+      setCardRefusal(null)
     }
   }, [isModalOpen])
 
@@ -352,19 +436,17 @@ export function CheckoutModal({
         throw new Error('Não foi possível validar o cartão. Verifique os dados e tente novamente.')
       }
     } catch (tokErr: any) {
+      // Sanitização: o iPag ecoa valores enviados (CVV entre crases) — nunca
+      // exibir/logar o valor bruto.
       console.error('[checkout] falha de tokenização', {
         brand: detectCardBrand(cardNumber),
         last4: cardNumber.slice(-4),
-        message: tokErr?.message || String(tokErr),
+        message: sanitizeIpagText(tokErr?.message || String(tokErr)),
       })
       setStep('idle')
-      toast({
-        title: 'Erro ao validar cartão',
-        description:
-          tokErr?.message ||
-          'Não foi possível validar o cartão. Verifique os dados e tente novamente.',
-        variant: 'destructive',
-      })
+      const r = traduzirRecusa(tokErr)
+      setCardRefusal(r)
+      toast({ title: 'Erro ao validar cartão', description: r.msg, variant: 'destructive' })
       return
     }
 
@@ -391,14 +473,13 @@ export function CheckoutModal({
         if (isReserva) onPaid?.()
         else await refreshUser()
         setIsSuccess(true)
+        setCardRefusal(null)
         toast({ title: 'Pagamento processado com sucesso!' })
       } else {
         // Pagamento recusado pelo gateway/banco emissor
-        toast({
-          title: 'Pagamento recusado',
-          description: 'Pagamento recusado, tente outro cartão.',
-          variant: 'destructive',
-        })
+        const r = traduzirRecusa(response)
+        setCardRefusal(r)
+        toast({ title: 'Pagamento recusado', description: r.msg, variant: 'destructive' })
       }
     } catch (err: any) {
       // 409 na rota de reserva: o horário foi tomado por outro usuário.
@@ -408,21 +489,18 @@ export function CheckoutModal({
         return
       }
       const refusalStatus = err?.status ?? err?.response?.status ?? err?.data?.code
-      if (refusalStatus === 402) {
-        // Razão real devolvida pelo iPag (repassada pelo hook)
-        toast({
-          title: 'Pagamento recusado',
-          description: err?.message || 'Pagamento recusado, tente outro cartão.',
-          variant: 'destructive',
-        })
+      // Tradução + sanitização (o iPag ecoa CVV entre crases — nunca exibir).
+      console.error('[checkout] recusa do iPag', {
+        status: refusalStatus,
+        message: sanitizeIpagText(err?.message || err?.data?.message || ''),
+      })
+      const r = traduzirRecusa(err)
+      if (refusalStatus === 402 || refusalStatus === 429) {
+        setCardRefusal(r)
+        toast({ title: 'Pagamento recusado', description: r.msg, variant: 'destructive' })
       } else {
-        toast({
-          title: 'Erro do servidor',
-          description:
-            err?.message ||
-            'Erro do servidor ao processar o pagamento. Tente novamente em instantes.',
-          variant: 'destructive',
-        })
+        setCardRefusal(r)
+        toast({ title: 'Erro do servidor', description: r.msg, variant: 'destructive' })
       }
     } finally {
       setStep('idle')
@@ -690,6 +768,27 @@ export function CheckoutModal({
                   </TabsContent>
                 </Tabs>
 
+                {cardRefusal && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+                  >
+                    {cardRefusal.msg}
+                  </div>
+                )}
+                {cardRefusal && payMethod === 'card' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full h-11 border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+                    onClick={() => {
+                      setPayMethod('pix')
+                    }}
+                  >
+                    <Zap className="w-4 h-4 mr-2" />
+                    Pagar no Pix com 20% OFF
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   className="w-full h-12 text-lg mt-2 shadow-lg shadow-primary/20"

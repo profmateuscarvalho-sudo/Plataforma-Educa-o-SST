@@ -39,6 +39,10 @@ export interface VendaItem {
   email: string
   telefone: string
   vencimento: string
+  /** Código da recusa do iPag (ex.: F1, HTTP_402) — vazio quando não recusado. */
+  payment_code?: string
+  /** Mensagem da recusa do iPag (sanitizada pelo servidor). */
+  payment_message?: string
 }
 
 export interface VendasEmailLog {

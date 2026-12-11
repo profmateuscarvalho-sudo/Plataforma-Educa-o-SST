@@ -358,20 +358,10 @@ routerAdd(
         email: email,
         telefone: telefone,
         vencimento: venc,
-        payment_code: (() => {
-          try {
-            return String(p.get('payment_code') || '')
-          } catch (_) {
-            return ''
-          }
-        })(),
-        payment_message: (() => {
-          try {
-            return String(p.get('payment_message') || '')
-          } catch (_) {
-            return ''
-          }
-        })(),
+        // campos criados pela migração 0152 (confirmados no schema live):
+        // leitura direta, sem try/catch defensivo
+        payment_code: String(p.get('payment_code') || ''),
+        payment_message: String(p.get('payment_message') || ''),
       }
     }
 

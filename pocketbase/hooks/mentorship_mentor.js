@@ -22,13 +22,8 @@ routerAdd(
   'GET',
   '/backend/v1/mentorias/minhas-sessoes',
   function (e) {
-    const info = $apis.requestInfo(e)
+    const info = e.requestInfo()
     const admin = info && info.auth && info.auth.get('role') === 'admin'
-
-    let mentorId = ''
-    if (info && info.auth && !admin) {
-      mentorId = info.auth.get('id') + ''
-    }
 
     try {
       // Mentores são identificados pelo e-mail do usuário (mentors.email).
@@ -47,20 +42,16 @@ routerAdd(
         }
       }
 
-      // Filtra por mentor: com o id do usuário (booking.mentor = users.id)
-      // OU pelo id do registro em mentors (mentoria vinda do antigo fluxo).
-      let filtros = []
+      // booking.mentor é relação com a coleção mentors (NÃO com users):
+      // a posse casa sempre pelos ids dos registros em mentors cujo email
+      // é o do usuário logado (mentorRecordIds, resolvido acima).
+      let filtros = ["status != 'cancelado'"]
       let params = {}
-      if (admin) {
-        filtros.push("status != 'cancelado'")
-      } else {
-        filtros.push("status != 'cancelado'")
+      if (!admin) {
         const or = []
-        params = { uid: mentorId }
-        or.push('mentor = {:uid}')
         for (let i = 0; i < mentorRecordIds.length; i++) {
           params['mid' + i] = mentorRecordIds[i]
-          or.push('mentoria_mentor = {:mid' + i + '}')
+          or.push('mentor = {:mid' + i + '}')
         }
         filtros.push('(' + or.join(' || ') + ')')
       }
@@ -144,7 +135,7 @@ routerAdd(
   'POST',
   '/backend/v1/mentorias/anotacao',
   function (e) {
-    const info = $apis.requestInfo(e)
+    const info = e.requestInfo()
     if (!info || !info.auth) return e.json(401, { ok: false, message: 'Não autenticado.' })
     const admin = info.auth.get('role') === 'admin'
     const body = info.body || {}
@@ -157,19 +148,15 @@ routerAdd(
 
     try {
       const b = $app.findRecordById('mentorship_bookings', bookingId)
-      if (!admin && b.get('mentor') + '' !== info.auth.get('id') + '') {
-        // mentor pode ser referenciado por mentoria (antigo fluxo) — checa via mentors.email
+      if (!admin) {
+        // booking.mentor aponta para mentors — a posse casa pelo email.
         let ehOMentor = false
         const emailMentor = (info.auth.get('email') + '').trim().toLowerCase()
-        if (emailMentor) {
-          const mentorshipId = b.get('mentorship') + ''
+        const mentorRelId = b.get('mentor') + ''
+        if (emailMentor && mentorRelId) {
           try {
-            const m = $app.findRecordById('mentorships', mentorshipId)
-            const mid = m.get('mentor') + ''
-            if (mid) {
-              const mr = $app.findRecordById('mentors', mid)
-              ehOMentor = (mr.get('email') + '').trim().toLowerCase() === emailMentor
-            }
+            const mr = $app.findRecordById('mentors', mentorRelId)
+            ehOMentor = (mr.get('email') + '').trim().toLowerCase() === emailMentor
           } catch (err0) {
             ehOMentor = false
           }
@@ -193,7 +180,7 @@ routerAdd(
   'POST',
   '/backend/v1/mentorias/status-sessao',
   function (e) {
-    const info = $apis.requestInfo(e)
+    const info = e.requestInfo()
     if (!info || !info.auth) return e.json(401, { ok: false, message: 'Não autenticado.' })
     const admin = info.auth.get('role') === 'admin'
     const body = info.body || {}
@@ -206,18 +193,15 @@ routerAdd(
 
     try {
       const b = $app.findRecordById('mentorship_bookings', bookingId)
-      if (!admin && b.get('mentor') + '' !== info.auth.get('id') + '') {
+      if (!admin) {
+        // booking.mentor aponta para mentors — a posse casa pelo email.
         let ehOMentor = false
         const emailMentor = (info.auth.get('email') + '').trim().toLowerCase()
-        if (emailMentor) {
-          const mentorshipId = b.get('mentorship') + ''
+        const mentorRelId = b.get('mentor') + ''
+        if (emailMentor && mentorRelId) {
           try {
-            const m = $app.findRecordById('mentorships', mentorshipId)
-            const mid = m.get('mentor') + ''
-            if (mid) {
-              const mr = $app.findRecordById('mentors', mid)
-              ehOMentor = (mr.get('email') + '').trim().toLowerCase() === emailMentor
-            }
+            const mr = $app.findRecordById('mentors', mentorRelId)
+            ehOMentor = (mr.get('email') + '').trim().toLowerCase() === emailMentor
           } catch (err0) {
             ehOMentor = false
           }

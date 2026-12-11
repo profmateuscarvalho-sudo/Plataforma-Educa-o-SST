@@ -19,17 +19,17 @@ routerAdd(
   'GET',
   '/backend/v1/admin/mentorias/sessoes',
   function (e) {
-    const info = $apis.requestInfo(e)
+    const info = e.requestInfo()
     if (!info || !info.auth || info.auth.get('role') !== 'admin') {
       return e.json(403, { ok: false, message: 'Acesso restrito ao admin.' })
     }
 
     try {
-      const q = e.request.url.query()
-      const fStatus = (q.get('status') + '').trim()
-      const fMentor = (q.get('mentor') + '').trim()
-      const fDe = (q.get('de') + '').trim() // AAAA-MM-DD
-      const fAte = (q.get('ate') + '').trim() // AAAA-MM-DD
+      const q = info.query || {}
+      const fStatus = (q.status + '').trim()
+      const fMentor = (q.mentor + '').trim()
+      const fDe = (q.de + '').trim() // AAAA-MM-DD
+      const fAte = (q.ate + '').trim() // AAAA-MM-DD
 
       const parts = []
       const params = {}
@@ -38,8 +38,30 @@ routerAdd(
         params.status = fStatus
       }
       if (fMentor) {
-        parts.push('mentor = {:mentor}')
-        params.mentor = fMentor
+        // Filtro por mentor: aceita o id do registro em mentors OU parte do
+        // nome (busca o nome em mentors/mentorships e filtra pelos ids).
+        let mentorIds = []
+        try {
+          const porId = $app.findRecordById('mentors', fMentor)
+          if (porId) mentorIds.push(fMentor)
+        } catch (nId) {}
+        if (mentorIds.length === 0) {
+          const porNome = $app.findRecordsByFilter('mentors', 'name ~ {:nome}', '', 50, 0, {
+            nome: fMentor,
+          })
+          for (let m = 0; m < porNome.length; m++) {
+            mentorIds.push(porNome[m].get('id') + '')
+          }
+        }
+        if (mentorIds.length === 0) {
+          return e.json(200, { ok: true, sessoes: [] })
+        }
+        const orM = []
+        for (let m = 0; m < mentorIds.length; m++) {
+          params['mid' + m] = mentorIds[m]
+          orM.push('mentor = {:mid' + m + '}')
+        }
+        parts.push('(' + orM.join(' || ') + ')')
       }
       if (fDe) {
         parts.push('start_at >= {:de}')
@@ -78,14 +100,15 @@ routerAdd(
         let mentorNome = ''
         const mentorId = b.get('mentor') + ''
         if (mentorId) {
+          // booking.mentor é relação com a coleção mentors (não users).
           try {
-            mentorNome = ($app.findRecordById('users', mentorId).get('name') + '').trim()
+            mentorNome = ($app.findRecordById('mentors', mentorId).get('name') + '').trim()
           } catch (errM1) {
             mentorNome = ''
           }
         }
         if (!mentorNome) {
-          // fluxo antigo: mentoria aponta para registro em mentors
+          // reserva sem mentor direto: cai para o mentor da mentoria
           try {
             const m = $app.findRecordById('mentorships', b.get('mentorship') + '')
             const mid = m.get('mentor') + ''
@@ -175,7 +198,7 @@ routerAdd(
   'POST',
   '/backend/v1/admin/mentorias/gerar-link',
   function (e) {
-    const info = $apis.requestInfo(e)
+    const info = e.requestInfo()
     if (!info || !info.auth || info.auth.get('role') !== 'admin') {
       return e.json(403, { ok: false, message: 'Acesso restrito ao admin.' })
     }

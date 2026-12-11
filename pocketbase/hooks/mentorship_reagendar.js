@@ -2,7 +2,11 @@
 // mentorship_reagendar.js — POST /backend/v1/mentorias/reagendar (ROTA 2)
 // Reagendamento da própria reserva pelo mentorado (ou admin).
 //
-// Body: { booking_id, novo_slot_id }
+// Body: { booking_id, novo_slot_id } OU { booking_id, date, time, mentorship_id }
+//   · novo_slot_id: modo direto (admin). date+time+mentorship_id: modo do
+//     mentorado — o frontend NUNCA lê mentorship_slots (regra admin-only), então
+//     envia data/hora no fuso de Brasília e o SERVIDOR resolve o slot, mesma
+//     conversão "Date.UTC - 3h" ± 2 min de tolerância de mentorship_reservar.js.
 //   · valida posse (booking.user = auth.id) OU role admin;
 //   · só aceita status 'confirmado' ou 'reservado' (idempotente ao repetir:
 //     mesmo slot novo => apenas revalida e devolve ok);
@@ -31,6 +35,74 @@ routerAdd(
 
     var bookingId = String(body.booking_id || '').trim()
     var novoSlotId = String(body.novo_slot_id || '').trim()
+
+    // Modo do mentorado: sem slot_id — resolve por date+time (fuso de Brasília,
+    // UTC-3 fixo; mesma conversão de mentorship_reservar.js, ±2 min de tolerância).
+    if (novoSlotId === '') {
+      var dateStr = String(body.date || '').trim()
+      var timeStr = String(body.time || '').trim()
+      var mentoriaIdBody = String(body.mentorship_id || '').trim()
+      if (!bookingId || !dateStr || !timeStr || !mentoriaIdBody) {
+        throw new BadRequestError(
+          'Informe booking_id e novo_slot_id OU mentorship_id + date (AAAA-MM-DD) + time (HH:MM).',
+        )
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^\d{2}:\d{2}$/.test(timeStr)) {
+        throw new BadRequestError('Data ou hora em formato inválido (use AAAA-MM-DD e HH:MM).')
+      }
+      var pDate = dateStr.split('-')
+      var pTime = timeStr.split(':')
+      var hh = Number(pTime[0])
+      var mm = Number(pTime[1])
+      var alvoMs =
+        Date.UTC(Number(pDate[0]), Number(pDate[1]) - 1, Number(pDate[2]), hh, mm, 0) -
+        3 * 3600 * 1000
+      if (isNaN(alvoMs) || hh > 23 || mm > 59) {
+        throw new BadRequestError('Data ou hora em formato inválido (use AAAA-MM-DD e HH:MM).')
+      }
+      var toleranciaMs = 2 * 60 * 1000
+      var inicioIso = new Date(alvoMs - toleranciaMs).toISOString()
+      var fimIso = new Date(alvoMs + toleranciaMs).toISOString()
+      var candidatos = []
+      try {
+        candidatos = $app.findRecordsByFilter(
+          'mentorship_slots',
+          "mentorship = '" +
+            mentoriaIdBody +
+            "' && start_at >= '" +
+            inicioIso +
+            "' && start_at <= '" +
+            fimIso +
+            "'",
+          'start_at',
+          50,
+          0,
+        )
+      } catch (fErr) {
+        console.error('[reagendar] falha ao buscar slots por date/time: ' + fErr.message)
+      }
+      for (var c = 0; c < candidatos.length; c++) {
+        var candMs = Date.parse(String(candidatos[c].get('start_at') || ''))
+        if (!isNaN(candMs) && Math.abs(candMs - alvoMs) <= toleranciaMs) {
+          novoSlotId = String(candidatos[c].id || '')
+          break
+        }
+      }
+      if (!novoSlotId) {
+        throw new NotFoundError('Horário escolhido não existe mais. Escolha outro.')
+      }
+      console.log(
+        '[reagendar] slot resolvido server-side: date=' +
+          dateStr +
+          ' time=' +
+          timeStr +
+          ' mentoria=' +
+          mentoriaIdBody +
+          ' -> slot=' +
+          novoSlotId,
+      )
+    }
+
     if (!bookingId || !novoSlotId) {
       throw new BadRequestError('Informe booking_id e novo_slot_id.')
     }

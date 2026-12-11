@@ -43,6 +43,7 @@ import DocumentaryViewer from './pages/student/DocumentaryViewer'
 import StudentNotebook from './pages/student/Notebook'
 import StudentSimulados from './pages/student/Simulados'
 import MagazineReader from './pages/student/MagazineReader'
+import MinhasMentorias from './pages/student/MinhasMentorias'
 
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminAccessDashboard from './pages/admin/AccessDashboard'
@@ -143,6 +144,7 @@ const App = () => (
               <Route path="/plataforma/caderno" element={<StudentNotebook />} />
               <Route path="/plataforma/simulados" element={<StudentSimulados />} />
               <Route path="/plataforma/revista/:id" element={<MagazineReader />} />
+              <Route path="/plataforma/minhas-mentorias" element={<MinhasMentorias />} />
               <Route path="/plataforma/agora" element={<Navigate to="/plataforma" replace />} />
               <Route path="/plataforma/agora/*" element={<Navigate to="/plataforma" replace />} />
               <Route path="/plataforma/cases" element={<Navigate to="/plataforma" replace />} />

@@ -12,14 +12,21 @@ export const cancelarMentoria = async (bookingId: string): Promise<{ ok: boolean
   })
 }
 
-/** POST /backend/v1/mentorias/reagendar — troca o slot mantendo o mesmo meet_link. */
+/** POST /backend/v1/mentorias/reagendar — troca o slot mantendo o mesmo meet_link.
+ *  O frontend NUNCA lê mentorship_slots (regra admin-only): envia date+time no
+ *  fuso de Brasília e o SERVIDOR resolve o slot — mesmo padrão da rota reservar. */
 export const reagendarMentoria = async (
   bookingId: string,
-  novoSlotId: string,
+  novo: { date: string; time: string; mentorshipId: string },
 ): Promise<{ ok: boolean }> => {
   return await pb.send<{ ok: boolean }>('/backend/v1/mentorias/reagendar', {
     method: 'POST',
-    body: { booking_id: bookingId, novo_slot_id: novoSlotId },
+    body: {
+      booking_id: bookingId,
+      date: novo.date,
+      time: novo.time,
+      mentorship_id: novo.mentorshipId,
+    },
   })
 }
 

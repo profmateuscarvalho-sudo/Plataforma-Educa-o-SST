@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useMinhasMentorias, getBookingMeetLink } from '@/hooks/use-minhas-mentorias'
+import { useMentorshipHorarios } from '@/hooks/use-mentorship-horarios'
 import {
   cancelarMentoria,
   reagendarMentoria,
@@ -236,11 +237,11 @@ function ReagendarDialog({ booking, open, onOpenChange, onConfirmado }: Reagenda
   const mentorshipId = mentoria?.id || booking?.mentorship || ''
   const precoCheio = Number(mentoria?.price || 0)
 
-  const reagendar = async (slotId: string) => {
-    if (!booking) return
+  const reagendar = async (date: string, time: string) => {
+    if (!booking || !mentorshipId) return
     setSalvando(true)
     try {
-      await reagendarMentoria(booking.id, slotId)
+      await reagendarMentoria(booking.id, { date, time, mentorshipId })
       toast({
         title: 'Mentoria reagendada',
         description: 'O novo horário foi confirmado e a agenda do mentor foi atualizada.',
@@ -307,7 +308,7 @@ function CalendarioReagendar({
   precoCheio: number
   temDesconto: boolean
   salvando: boolean
-  onEscolherSlot: (slotId: string) => void
+  onEscolherSlot: (date: string, time: string) => void
 }) {
   const { horarios, loading, error, fetchMes } = useMentorshipHorarios(mentorshipId)
 
@@ -330,9 +331,7 @@ function CalendarioReagendar({
         <MentorshipSlotCalendar
           mentorshipId={mentorshipId}
           precoCheio={precoCheio}
-          slotIds={horarios.slot_ids}
-          precoSubscriber={temDesconto ? horarios.price_subscriber : undefined}
-          onReservar={(_id, _date, _slot, _p, _ps, slotId) => onEscolherSlot(slotId)}
+          onReservar={(_id, date, time) => onEscolherSlot(date, time)}
         />
       )}
     </div>

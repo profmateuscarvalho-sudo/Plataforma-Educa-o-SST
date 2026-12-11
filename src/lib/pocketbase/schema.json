@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T04:11:36.543Z",
+  "generatedAt": "2026-12-11T04:45:10.518Z",
   "collections": [
     {
       "name": "users",
@@ -2631,7 +2631,10 @@
             "sale_alert",
             "magazine_purchase",
             "refund_alert",
-            "antifraud_alert"
+            "antifraud_alert",
+            "mentoria_confirmacao",
+            "mentoria_lembrete24h",
+            "mentoria_lembrete1h"
           ]
         },
         {

@@ -847,6 +847,25 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
                     (resultadoMeet.meetLink ? ', link ok' : ', SEM hangoutLink') +
                     ')',
                 )
+                // E-mails de confirmação (mentorado + mentor) — idempotentes
+                // pela flag email_confirmacao_enviado. Disparam SÓ quando o
+                // link do Meet foi gerado (link_status='ok').
+                var mentResEmails = { ok: false, okMentorado: false, okMentor: false }
+                try {
+                  mentResEmails = mentorshipEmailLib.confirmacao(mentBooking)
+                } catch (mentEmailErr) {
+                  console.error(
+                    '[ipag-webhook][mentorship] erro no envio de confirmações: ' +
+                      (mentEmailErr && mentEmailErr.message ? mentEmailErr.message : mentEmailErr),
+                  )
+                }
+                console.log(
+                  '[ipag-webhook][mentorship] confirmação email mentorado=' +
+                    (mentResEmails.okMentorado ? 'ok' : 'falha') +
+                    ', mentor=' +
+                    (mentResEmails.okMentor ? 'ok' : 'falha') +
+                    (mentResEmails.jaEnviado ? ' (já enviado antes)' : ''),
+                )
               } catch (saveMeetErr) {
                 console.error(
                   '[ipag-webhook][mentorship] falha ao gravar Meet na reserva: ' +
@@ -1578,6 +1597,49 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
     duration_ms: totalTime,
   })
 })
+
+// ===========================================================================
+// ROTA DE DEBUG TEMPORÁRIA [TESTE] — DRY-RUN dos 4 e-mails de mentoria.
+// Gera o HTML com dados fictícios [TESTE] e NÃO chama o Brevo (nenhum envio
+// real). Será REMOVIDA antes do commit — não fazer deploy sem apagar este
+// bloco.
+// ===========================================================================
+routerAdd(
+  'GET',
+  '/backend/v1/zz_mentoria_email_teste',
+  (e) => {
+    e.next()
+  },
+  (e) => {
+    var TESTE = {
+      mentoradoNome: '[TESTE] Mateus Mentorado',
+      mentoradoEmail: 'mateus@educacaosst.com.br',
+      mentorNome: '[TESTE] Mateus Mentor',
+      mentorEmail: 'mateus@educacaosst.com.br',
+      mentorshipTitulo: '[TESTE] Mentoria de Segurança do Trabalho',
+      startAt: '2026-12-20 14:00:00.000Z',
+      endAt: '2026-12-20 15:00:00.000Z',
+      meetLink: 'https://meet.google.com/zzz-teste-zzz',
+      bookingId: 'zz-teste',
+    }
+
+    var htmls = {}
+    var dryRun = true
+    try {
+      htmls = mentEmailsRenderTestes(TESTE)
+      console.log('[zz-teste] DRY-RUN dos 4 e-mails gerado — NENHUM envio real')
+    } catch (testeErr) {
+      console.error('[zz-teste] falha na montagem DRY-RUN: ' + testeErr.message)
+      dryRun = false
+    }
+
+    return e.json(200, {
+      dryRun: dryRun,
+      horarioBrasilia: mentEmailDataHoraLonga(TESTE.startAt),
+      emails: htmls,
+    })
+  },
+)
 
 routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
   // REGRA (v0.0.416): utilitários de contract_end_date INLINE no callback —
@@ -2397,6 +2459,25 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
                     String(resultadoMeet.eventId || '') +
                     (resultadoMeet.meetLink ? ', link ok' : ', SEM hangoutLink') +
                     ')',
+                )
+                // E-mails de confirmação (mentorado + mentor) — idempotentes
+                // pela flag email_confirmacao_enviado. Disparam SÓ quando o
+                // link do Meet foi gerado (link_status='ok').
+                var mentResEmails = { ok: false, okMentorado: false, okMentor: false }
+                try {
+                  mentResEmails = mentorshipEmailLib.confirmacao(mentBooking)
+                } catch (mentEmailErr) {
+                  console.error(
+                    '[ipag-webhook][mentorship] erro no envio de confirmações: ' +
+                      (mentEmailErr && mentEmailErr.message ? mentEmailErr.message : mentEmailErr),
+                  )
+                }
+                console.log(
+                  '[ipag-webhook][mentorship] confirmação email mentorado=' +
+                    (mentResEmails.okMentorado ? 'ok' : 'falha') +
+                    ', mentor=' +
+                    (mentResEmails.okMentor ? 'ok' : 'falha') +
+                    (mentResEmails.jaEnviado ? ' (já enviado antes)' : ''),
                 )
               } catch (saveMeetErr) {
                 console.error(

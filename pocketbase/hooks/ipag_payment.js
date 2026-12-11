@@ -271,27 +271,167 @@ routerAdd(
     var paymentRecordId = paymentRecord.id
 
     var customer = body.customer || {}
+
+    // --- ANTIFRAUDE iPag (v0.0.438): payload completo do comprador ---
+    // Antes enviávamos só name/cpf_cnpj/email/phone do customer. O antifraude
+    // do iPag cancelava cartões APROVADOS pelo banco (cód. F1, score 0.09)
+    // por falta de dados. Agora enviamos:
+    //  - customer.billing_address (checkout do cartão coleta CEP, rua, número,
+    //    bairro, cidade, UF via ViaCEP) — formato da doc: street, number,
+    //    district, city, state, zipcode;
+    //  - customer.ip — IP REAL do cliente, lido server-side do header
+    //    X-Forwarded-For (primeiro IP); NUNCA do frontend;
+    //  - antifraud.fingerprint — session_id gerado no checkout (doc iPag:
+    //    campo aceito; provedores ClearSale/Cybersource/Konduto usam
+    //    session id coletado no checkout);
+    //  - payment.softdescriptor — descrição curta do produto na fatura;
+    //  - campos ausentes: omitidos do JSON (nunca strings vazias no lugar).
+    var custName = String(customer.name || '').trim()
+    var custCpf = String(customer.cpf_cnpj || '').replace(/\D/g, '')
+    var custEmail = String(customer.email || '').trim()
+    var custPhone = String(customer.phone || '').replace(/\D/g, '')
+
+    // Telefone com DDD: 10-11 dígitos é o formato aceito pela doc. Se o
+    // usuário não tem telefone no cadastro, envia sem o campo.
+    var phoneField = {}
+    if (custPhone.length >= 10 && custPhone.length <= 11) {
+      phoneField.phone = custPhone
+    }
+
+    // Endereço de cobrança: só monta com os campos que vierem preenchidos.
+    // Aceita tanto customer.address (formato do checkout-address.ts:
+    // zip_code/street/number/district/city/state) quanto chaves soltas.
+    var addr = customer.address || customer.billing_address || body.address || {}
+    var billing = {}
+    if (addr.zip_code) billing.zipcode = String(addr.zip_code).replace(/\D/g, '')
+    if (addr.street) billing.street = String(addr.street).trim().slice(0, 100)
+    if (addr.number) billing.number = String(addr.number).trim().slice(0, 10)
+    if (addr.district) billing.district = String(addr.district).trim().slice(0, 80)
+    if (addr.city) billing.city = String(addr.city).trim().slice(0, 80)
+    if (addr.state) billing.state = String(addr.state).trim().toUpperCase().slice(0, 2)
+
+    // IP real do cliente: X-Forwarded-For pode ter "client, proxy1, proxy2" —
+    // o primeiro é o cliente. Fallback X-Real-IP. Sem IP válido, omite o campo.
+    var clientIp = ''
+    var xff = ''
+    try {
+      xff = String(e.request.header.get('X-Forwarded-For') || '')
+    } catch (xffErr) {
+      console.error('[ipag-pay][antifraude] falha ao ler X-Forwarded-For: ' + xffErr.message)
+      xff = ''
+    }
+    if (xff) {
+      clientIp = xff.split(',')[0].trim()
+    }
+    if (!clientIp) {
+      clientIp = String(e.request.header.get('X-Real-IP') || '').trim()
+    }
+    if (!clientIp) {
+      clientIp = String(e.request.remoteAddr || '').trim()
+    }
+    clientIp = clientIp.replace(/^::ffff:/, '').replace(/^(::1|f[cde][0-9a-f]{2}:.*)$/, '')
+    var ipField = {}
+    if (clientIp && clientIp.indexOf(':') === -1 && /\d+\.\d+\.\d+\.\d+/.test(clientIp)) {
+      ipField.ip = clientIp
+    }
+
+    // Fingerprint do antifraude: session_id coletado no checkout do cartão
+    // (sessionStorage, id anônimo). Envia só se existir — campo opcional.
+    var fingerprint = String(
+      body.fingerprint || body.session_id || body.antifraud_fingerprint || '',
+    ).trim()
+    if (!fingerprint && typeof customer.fingerprint === 'string') {
+      fingerprint = customer.fingerprint.trim()
+    }
+
+    // Descrição do produto (softdescriptor, máx 16 caracteres sem espaço) e
+    // título real do produto comprado, resolvido server-side.
+    var productTitle = ''
+    try {
+      if (productType === 'course' && body.course_id) {
+        productTitle = String(
+          $app.findRecordById('courses', body.course_id).getString('title') || '',
+        )
+      } else if (productType === 'mentorship' && body.mentorship_id) {
+        productTitle = String(
+          $app.findRecordById('mentorships', body.mentorship_id).getString('title') || '',
+        )
+      } else if (productType === 'magazine' && body.magazine_id) {
+        productTitle = String(
+          $app.findRecordById('magazines', body.magazine_id).getString('title') || '',
+        )
+      }
+    } catch (_) {}
+    productTitle = productTitle.trim().slice(0, 60)
+    var soft = 'EDUCACAOSST'
+    if (productTitle) {
+      var compact = productTitle
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '')
+        .slice(0, 16)
+      if (compact) soft = compact
+    }
+
+    // Monta o customer somente com os campos presentes (ausente ≠ string vazia)
+    var custPayload = {}
+    if (custName) custPayload.name = custName
+    if (custCpf) custPayload.cpf_cnpj = custCpf
+    if (custEmail) custPayload.email = custEmail
+    for (var pf in phoneField) {
+      if (Object.prototype.hasOwnProperty.call(phoneField, pf)) custPayload[pf] = phoneField[pf]
+    }
+    for (var ipf in ipField) {
+      if (Object.prototype.hasOwnProperty.call(ipField, ipf)) custPayload[ipf] = ipField[ipf]
+    }
+    var hasBilling = false
+    for (var bk in billing) {
+      if (Object.prototype.hasOwnProperty.call(billing, bk)) {
+        hasBilling = true
+        break
+      }
+    }
+    if (hasBilling) custPayload.billing_address = billing
+
     var paymentData = {
       amount: serverAmount,
       order_id: paymentRecordId,
       callback_url:
         'https://educacao-sst-premium-969c2.shrd00.internal.goskip.dev/backend/v1/ipag-webhook',
-      customer: {
-        name: customer.name || '',
-        cpf_cnpj: customer.cpf_cnpj || '',
-        email: customer.email || '',
-        phone: customer.phone || '',
-      },
+      customer: custPayload,
       payment: {
         type: 'card',
         method: body.card_method || 'visa',
         capture: true,
         installments: body.installments || 1,
+        softdescriptor: soft,
         card: {
           token: body.card_token,
         },
       },
     }
+    if (productTitle) {
+      // Título real do produto: a doc v2 não lista `description` no topo do
+      // payload — o que chega ao antifraude como item é o softdescriptor + o
+      // valor. productTitle fica só no log (sem dado sensível).
+      console.log('[ipag-pay][antifraude] productTitle=' + productTitle)
+    }
+    if (fingerprint) {
+      paymentData.antifraud = { fingerprint: fingerprint }
+    }
+    console.log(
+      '[ipag-pay][antifraude] productType=' +
+        productType +
+        ' amount=' +
+        serverAmount +
+        ' softdescriptor=' +
+        soft +
+        ' billingCampos=' +
+        Object.keys(billing).join(',') +
+        ' ip=' +
+        (ipField.ip || 'ausente') +
+        ' fingerprint=' +
+        (fingerprint ? 'presente(len=' + fingerprint.length + ')' : 'ausente'),
+    )
 
     function mapStatus(rawStatus) {
       if (!rawStatus) return 'pending'

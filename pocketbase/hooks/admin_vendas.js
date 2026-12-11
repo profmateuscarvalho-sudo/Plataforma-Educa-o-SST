@@ -135,6 +135,58 @@ routerAdd(
         .trim()
         .replace(/["\\]/g, '')
 
+      // CONTAS DE TESTE (migr. 0154): app_settings.test_emails = lista CSV
+      // configurável no admin (rotas config-testes no fim deste arquivo).
+      // Pagamentos desses e-mails e de nomes com "[TESTE]"/"QA" ficam FORA da
+      // listagem e dos cards; voltam só com mostrar_testes=1 (etiqueta TESTE).
+      var mostrarTestes = String(q.get('mostrar_testes') || '') === '1'
+      var emailsTeste = []
+      try {
+        var cfgT = $app.findRecordsByFilter('app_settings', "key = 'test_emails'", '', 1, 0)
+        if (cfgT.length > 0) {
+          var partesT = String(cfgT[0].get('value') || '').split(',')
+          for (var it = 0; it < partesT.length; it++) {
+            var emT = partesT[it].trim().toLowerCase()
+            if (emT !== '') emailsTeste.push(emT)
+          }
+        }
+      } catch (_) {}
+      function ehEmailTeste(email) {
+        return (
+          emailsTeste.indexOf(
+            String(email || '')
+              .trim()
+              .toLowerCase(),
+          ) !== -1
+        )
+      }
+      function ehNomeTeste(nome) {
+        var n = String(nome || '')
+        return n.indexOf('[TESTE]') !== -1 || n.toUpperCase().indexOf('QA') !== -1
+      }
+      function filtroExcluiTestes(statusPago) {
+        // Cadeia "user != id" — o parser de filtro do JSVM não tem "NOT IN".
+        var partesE = []
+        for (var ie = 0; ie < emailsTeste.length; ie++) {
+          partesE.push("email = '" + emailsTeste[ie] + "'")
+        }
+        partesE.push('name ~ "[TESTE]"')
+        partesE.push('name ~ "QA"')
+        var usersTeste = $app.findRecordsByFilter(
+          'users',
+          '(' + partesE.join(' || ') + ')',
+          '',
+          500,
+          0,
+        )
+        var partesU = []
+        for (var iu = 0; iu < usersTeste.length; iu++) {
+          partesU.push("user != '" + usersTeste[iu].id + "'")
+        }
+        if (partesU.length === 0) return statusPago
+        return statusPago + ' && (' + partesU.join(' && ') + ')'
+      }
+
       var partes = []
       // período
       if (periodo === 'este_mes' || periodo === 'mes_passado' || periodo === 'personalizado') {
@@ -160,6 +212,16 @@ routerAdd(
       }
       if (formaF === 'cartao') partes.push('installments > 1')
       if (formaF === 'pix') partes.push('installments <= 1')
+      if (!mostrarTestes)
+        partes.push(
+          filtroExcluiTestes('status != "x"')
+            .replace("status != 'x' && ", '')
+            .replace(' && (', ' (')
+            .replace('(', '')
+            .replace(')', '') === ''
+            ? '1 = 1'
+            : filtroExcluiTestes('1 = 1'),
+        )
       if (search !== '') {
         // Busca por nome/e-mail: resolve os usuários em UMA consulta e filtra
         // payments por user in (...). Nenhum usuário ⇒ página vazia.

@@ -13,6 +13,9 @@ import {
 } from '@/components/ui/dialog'
 import { Plus, Trash2, Edit, ImageIcon, Globe } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
+import { MagazineReaderSection } from '@/components/admin/MagazineReaderSection'
+import { MagazineLinksSectionWrapper } from '@/components/admin/MagazineLinksSectionWrapper'
+import type { TocEntry } from '@/components/admin/MagazineTocEditor'
 import { getMagazines, createMagazine, updateMagazine, deleteMagazine } from '@/services/magazines'
 import { Magazine } from '@/types'
 import { toast } from '@/hooks/use-toast'
@@ -35,6 +38,10 @@ export default function AdminMagazines() {
   const [isFree, setIsFree] = useState(false)
   const [selectedLanguageTab, setSelectedLanguageTab] = useState<'pt-BR' | 'es'>('pt-BR')
   const [formLanguage, setFormLanguage] = useState<'pt-BR' | 'es'>('pt-BR')
+  // Campos do leitor próprio (Bloco 2)
+  const [toc, setToc] = useState<TocEntry[]>([])
+  const [previewPages, setPreviewPages] = useState<number>(6)
+  const [magazineKey, setMagazineKey] = useState(0)
 
   const load = () => getMagazines().then(setMagazines)
   useEffect(() => {
@@ -91,6 +98,8 @@ export default function AdminMagazines() {
 
     form.set('is_free', isFree ? 'true' : 'false')
     form.set('language', formLanguage)
+    form.set('preview_pages', String(previewPages || 6))
+    form.set('toc', JSON.stringify(toc))
 
     try {
       if (editing) {
@@ -141,13 +150,19 @@ export default function AdminMagazines() {
       setFlipLink(magToEdit.fliphtml5_link || '')
       setIsFree(!!magToEdit.is_free)
       setFormLanguage(magToEdit.language === 'es' ? 'es' : 'pt-BR')
+      setToc((magToEdit.toc as TocEntry[] | null) || [])
+      setPreviewPages(magToEdit.preview_pages ?? 6)
+      setMagazineKey((k) => k + 1)
     } else {
       setEditing(null)
       setEmbedCode('')
       setFlipLink('')
       setIsFree(false)
+      setToc([])
+      setPreviewPages(6)
       // Por padrão, cria revista no idioma da aba atualmente selecionada
       setFormLanguage(selectedLanguageTab)
+      setMagazineKey((k) => k + 1)
     }
     setFieldErrors({})
     setOpen(true)
@@ -322,6 +337,38 @@ export default function AdminMagazines() {
                 <Switch id="mag_is_free" checked={isFree} onCheckedChange={setIsFree} />
                 <Label htmlFor="mag_is_free">Edição gratuita (amostra)</Label>
               </div>
+
+              {editing ? (
+                <>
+                  <MagazineReaderSection
+                    key={magazineKey}
+                    magazine={{
+                      id: editing.id,
+                      title: editing.title,
+                      preview_pages: editing.preview_pages,
+                      toc: (editing.toc as TocEntry[] | null) || [],
+                      page_count: editing.page_count,
+                      page_ratio: editing.page_ratio,
+                      pages_ready: editing.pages_ready,
+                      reader_source: editing.reader_source,
+                      thumbnail: editing.thumbnail,
+                    }}
+                    onMagazineChanged={load}
+                    onTocChange={setToc}
+                    onPreviewPagesChange={setPreviewPages}
+                  />
+                  <MagazineLinksSectionWrapper
+                    key={`links-${magazineKey}`}
+                    magazineId={editing.id}
+                    onMagazineChanged={load}
+                  />
+                </>
+              ) : (
+                <p className="text-xs text-slate-500 rounded-md border border-dashed p-3">
+                  Salve a edição para converter o PDF em páginas e configurar o leitor próprio.
+                </p>
+              )}
+
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? 'Salvando...' : 'Salvar'}
               </Button>

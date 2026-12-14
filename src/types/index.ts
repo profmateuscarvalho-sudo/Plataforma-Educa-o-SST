@@ -89,6 +89,13 @@ export interface Magazine extends RecordModel {
   is_featured: boolean
   is_free?: boolean
   language?: 'pt-BR' | 'es' | string
+  /** Leitor próprio (Bloco 2) */
+  preview_pages?: number
+  toc?: unknown
+  page_count?: number
+  page_ratio?: number
+  pages_ready?: boolean
+  reader_source?: 'fliphtml5' | 'native' | string
 }
 
 export interface SupportMessage extends RecordModel {

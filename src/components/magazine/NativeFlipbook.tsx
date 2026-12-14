@@ -61,6 +61,7 @@ export function NativeFlipbook({ magazineId, className }: NativeFlipbookProps) {
     setError(null)
     setFailedPages(new Set())
     setCurrentPage(1)
+    reloadedRef.current = false
     fetchMagazinePages(magazineId)
       .then((res) => {
         if (vivo) setData(res)

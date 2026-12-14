@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { BackToHub } from '@/components/student/BackToHub'
 import { MagazineBuyButton } from '@/components/magazine/MagazineBuyButton'
 import { MagazineReaderFrame } from '@/components/magazine/MagazineReaderFrame'
+import { NativeFlipbook } from '@/components/magazine/NativeFlipbook'
 import { CheckoutModal } from '@/components/CheckoutModal'
 import { useAuth } from '@/hooks/use-auth'
 import { usePurchasedMagazines } from '@/hooks/use-purchased-magazines'
@@ -154,6 +155,8 @@ export default function MagazineReader() {
               Ver planos de assinatura
             </Button>
           </div>
+        ) : magazine.reader_source === 'native' ? (
+          <NativeFlipbook magazineId={magazine.id} className="w-full" />
         ) : (
           <MagazineReaderFrame
             title={magazine.title}

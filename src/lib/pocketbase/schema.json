@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-14T00:04:25.321Z",
+  "generatedAt": "2026-12-14T00:20:13.794Z",
   "collections": [
     {
       "name": "users",
@@ -4525,11 +4525,11 @@
       "name": "magazine_pages",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin'",
-        "view": "@request.auth.role = 'admin'",
-        "create": "@request.auth.role = 'admin'",
-        "update": "@request.auth.role = 'admin'",
-        "delete": "@request.auth.role = 'admin'"
+        "list": "@request.auth.role = \"admin\"",
+        "view": "@request.auth.role = \"admin\"",
+        "create": "@request.auth.role = \"admin\"",
+        "update": "@request.auth.role = \"admin\"",
+        "delete": "@request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -4584,16 +4584,18 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_magazine_pages_magazine_page` ON `magazine_pages` (magazine, page_number)"
+      ]
     },
     {
       "name": "magazine_reads",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin' || user = @request.auth.id",
-        "view": "@request.auth.role = 'admin' || user = @request.auth.id",
+        "list": "@request.auth.role = \"admin\" || user = @request.auth.id",
+        "view": "@request.auth.role = \"admin\" || user = @request.auth.id",
         "create": "@request.auth.id != \"\" && user = @request.auth.id",
-        "update": "@request.auth.id != \"\" && user = @request.auth.id && user = @request.body.user",
+        "update": "@request.auth.id != \"\" && user = @request.auth.id",
         "delete": null
       },
       "fields": [
@@ -4650,14 +4652,16 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE UNIQUE INDEX `idx_magazine_reads_user_magazine` ON `magazine_reads` (user, magazine)"
+      ]
     },
     {
       "name": "magazine_clicks",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin'",
-        "view": "@request.auth.role = 'admin'",
+        "list": "@request.auth.role = \"admin\"",
+        "view": "@request.auth.role = \"admin\"",
         "create": "@request.auth.id != \"\" && user = @request.auth.id",
         "update": null,
         "delete": null

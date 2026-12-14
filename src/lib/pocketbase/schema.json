@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T18:30:34.879Z",
+  "generatedAt": "2026-12-14T00:04:25.321Z",
   "collections": [
     {
       "name": "users",
@@ -277,6 +277,43 @@
           "required": false,
           "system": false,
           "selectValues": ["pt-BR", "es"]
+        },
+        {
+          "name": "preview_pages",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "page_count",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "page_ratio",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "toc",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pages_ready",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reader_source",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["fliphtml5", "native"]
         }
       ],
       "indexes": []
@@ -4480,6 +4517,191 @@
           "type": "text",
           "required": false,
           "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "magazine_pages",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin'",
+        "view": "@request.auth.role = 'admin'",
+        "create": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "magazine",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "magazines"
+        },
+        {
+          "name": "page_number",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "image",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "height",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "links",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "magazine_reads",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin' || user = @request.auth.id",
+        "view": "@request.auth.role = 'admin' || user = @request.auth.id",
+        "create": "@request.auth.id != \"\" && user = @request.auth.id",
+        "update": "@request.auth.id != \"\" && user = @request.auth.id && user = @request.body.user",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "magazine",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "magazines"
+        },
+        {
+          "name": "last_page",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pages_seen",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "had_access",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "magazine_clicks",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin'",
+        "view": "@request.auth.role = 'admin'",
+        "create": "@request.auth.id != \"\" && user = @request.auth.id",
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "magazine",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "magazines"
+        },
+        {
+          "name": "page",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []

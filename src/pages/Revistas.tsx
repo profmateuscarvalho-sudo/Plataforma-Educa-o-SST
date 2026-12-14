@@ -143,12 +143,24 @@ export default function Revistas() {
 
   const openMagazineReader = useCallback(
     (mag: Magazine) => {
+      // Edição com leitor próprio (native): qualquer usuário logado abre direto a
+      // tela /plataforma/revista/:id — quem não assina vê a prévia e a página de
+      // assinatura dentro do próprio livro. Visitante deslogado vai para login e
+      // volta para a mesma edição.
+      if (mag.reader_source === 'native') {
+        if (!user) {
+          navigate(`/login?redirect=${encodeURIComponent(`/plataforma/revista/${mag.id}`)}`)
+          return
+        }
+        navigate(`/plataforma/revista/${mag.id}`)
+        return
+      }
       // Leitura exige Prata/Ouro OU compra avulsa desta edição
       if (magLocked(mag)) return
       setActiveReaderMag(mag)
       setSearchParams({ revista: mag.id }, { replace: true })
     },
-    [magLocked, setSearchParams],
+    [magLocked, setSearchParams, user, navigate],
   )
 
   // Compra avulsa: visitante vai ao login e volta para esta URL; logado abre o

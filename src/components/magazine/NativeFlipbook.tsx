@@ -1,420 +1,378 @@
-// LEITOR FLIPBOOK PRÓPRIO (BLOCO 3a) — usa a lib page-flip (StPageFlip, MIT),
-// em modo HTML (loadFromHTML). Os dados vêm SEMPRE de GET /backend/v1/
-// magazine-pages/:id (rota protegida — o servidor decide o acesso), NUNCA de
-// campos da listagem. O livro tem page_count divs (numeração/contador reais),
-// mas as imagens carregam SOB DEMANDA: só a janela atual ±3 recebe <img>.
-// Sem acesso completo, logo após a última página de prévia entra UMA página de
-// assinatura (texto + Assinar → /planos + MagazineBuyButton).
-// 401 da rota é delegado ao guard existente (src/lib/auth-guard.ts), que tenta
-// authRefresh e manda para /login?redirect=... voltando a esta mesma edição.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { PageFlip } from 'page-flip'
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { MagazineBuyButton } from '@/components/magazine/MagazineBuyButton'
-import { useAuth } from '@/hooks/use-auth'
+// src/components/magazine/NativeFlipbook.tsx
+// Leitor próprio da Revista Educação SST (substitui o FlipHTML5 nas edições com reader_source = "native").
+// Usa a biblioteca page-flip (StPageFlip, licença MIT). As páginas são criadas fora do React
+// (a biblioteca move os elementos no DOM); só a página de assinatura usa React, via portal.
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { PageFlip, type PageFlipSettings } from 'page-flip'
+// MESMO import do hook use-magazine-read-link: pb é export default em
+// src/lib/pocketbase/client.ts (arquivo gerado pela plataforma — não editar).
 import pb from '@/lib/pocketbase/client'
-import { cn } from '@/lib/utils'
-import {
-  fetchMagazinePages,
-  isUnauthorizedError,
-  type MagazinePageData,
-  type MagazinePagesResponse,
-} from '@/lib/magazine-pages'
 
-/** Janela de pré-carregamento: páginas atual ±3 recebem <img>. */
-const LAZY_WINDOW = 3
-/** Proporção padrão (retrato A4-like) quando a edição não informa page_ratio. */
-const RATIO_PADRAO = 0.72
+type PageLink = { x: number; y: number; w: number; h: number; url: string }
 
-interface NativeFlipbookProps {
-  magazineId: string
-  className?: string
+type ApiPage = {
+  page_number: number
+  width: number
+  height: number
+  links?: PageLink[] | null
+  image_url: string
 }
 
-export function NativeFlipbook({ magazineId, className }: NativeFlipbookProps) {
-  const navigate = useNavigate()
-  const { user } = useAuth()
+type ApiResponse = {
+  magazine: {
+    id: string
+    title: string
+    page_count: number
+    page_ratio?: number | null
+    toc?: unknown
+    preview_pages?: number | null
+  }
+  full_access: boolean
+  pages: ApiPage[]
+}
 
-  const containerRef = useRef<HTMLDivElement>(null)
-  const pageFlipRef = useRef<PageFlip | null>(null)
-  /** Marcador anti-recursão: UMA recarga de URLs por montagem (token expirado). */
-  const reloadedRef = useRef(false)
+type Props = {
+  magazineId: string
+  /** Chamado quando a rota responde 401: redirecionar para login e voltar a esta edição. */
+  onRequireLogin: () => void
+  /** Renderiza o MagazineBuyButton (compra avulsa) com as props que a tela já usa hoje. */
+  renderPurchase?: () => ReactNode
+  subscribeHref?: string
+}
 
-  const [data, setData] = useState<MagazinePagesResponse | null>(null)
-  const [loading, setLoading] = useState(true)
+const LOAD_BEHIND = 2
+const LOAD_AHEAD = 4
+// Os links das imagens usam token de arquivo de curta duração; renovamos antes de expirar.
+const TOKEN_MAX_AGE_MS = 90_000
+
+// Mesmo padrão do hook use-magazine-read-link (via src/lib/magazine-read-link.ts):
+// GET na rota protegida com pb.send e o token de login do authStore.
+function fetchMagazinePages(magazineId: string): Promise<ApiResponse> {
+  return pb.send<ApiResponse>(`/backend/v1/magazine-pages/${magazineId}`, { method: 'GET' })
+}
+
+function currentUserId(): string | undefined {
+  const store = pb.authStore as unknown as { record?: { id?: string }; model?: { id?: string } }
+  return store.record?.id ?? store.model?.id
+}
+
+export default function NativeFlipbook({
+  magazineId,
+  onRequireLogin,
+  renderPurchase,
+  subscribeHref = '/planos',
+}: Props) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const flipRef = useRef<PageFlip | null>(null)
+  const orderRef = useRef<number[]>([]) // posição no livro -> número da página
+  const imgRefs = useRef<Map<number, HTMLImageElement>>(new Map())
+  const urlRef = useRef<Map<number, string>>(new Map())
+  const fetchedAt = useRef(0)
+  const retried = useRef<Set<number>>(new Set())
+  const refreshing = useRef<Promise<void> | null>(null)
+  const loginRef = useRef(onRequireLogin)
+  loginRef.current = onRequireLogin
+
+  const [data, setData] = useState<ApiResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [currentPage, setCurrentPage] = useState(1) // 1-based (número exibido)
-  const [failedPages, setFailedPages] = useState<Set<number>>(() => new Set())
+  const [paywallNode, setPaywallNode] = useState<HTMLElement | null>(null)
+  const [index, setIndex] = useState(0)
+  const [bookSize, setBookSize] = useState(0)
 
-  const pageCount = data?.magazine.page_count || 0
-  const pageRatio = data?.magazine.page_ratio || RATIO_PADRAO
-  const fullAccess = data?.full_access ?? false
-  const previewPages = data?.magazine.preview_pages || 0
-
-  // ---- Carga inicial (e recarga única após falha de token) -------------------
+  // 1) Busca inicial das páginas liberadas para este usuário
   useEffect(() => {
-    let vivo = true
-    setLoading(true)
+    let alive = true
+    setData(null)
     setError(null)
-    setFailedPages(new Set())
-    setCurrentPage(1)
-    reloadedRef.current = false
     fetchMagazinePages(magazineId)
       .then((res) => {
-        if (vivo) setData(res)
+        if (alive) setData(res)
       })
-      .catch((err) => {
-        if (!vivo) return
-        // 401: o guard global (src/lib/auth-guard.ts) já tentou authRefresh e,
-        // falhando, mandou para /login?redirect=<esta edição>. Aqui só
-        // paramos o spinner — não duplicamos o redirect.
-        if (isUnauthorizedError(err)) return
-        setError('Não foi possível carregar as páginas da edição.')
-      })
-      .finally(() => {
-        if (vivo) setLoading(false)
+      .catch((err: { status?: number }) => {
+        if (!alive) return
+        if (err?.status === 401) {
+          loginRef.current()
+          return
+        }
+        setError('Não foi possível carregar a edição. Tente novamente em instantes.')
       })
     return () => {
-      vivo = false
+      alive = false
     }
-  }, [magazineId, reloadKey])
+  }, [magazineId])
 
-  // ---- Mapa page_number → dados ---------------------------------------------
-  const pagesByNumber = useMemo(() => {
-    const map = new Map<number, MagazinePageData>()
-    for (const p of data?.pages || []) map.set(p.page_number, p)
-    return map
-  }, [data])
+  // Renova os links (tokens) das imagens; chamadas simultâneas compartilham a mesma requisição
+  const refreshUrls = useCallback((): Promise<void> => {
+    if (!refreshing.current) {
+      refreshing.current = fetchMagazinePages(magazineId)
+        .then((res) => {
+          res.pages.forEach((p) => urlRef.current.set(p.page_number, p.image_url))
+          fetchedAt.current = Date.now()
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          refreshing.current = null
+        })
+    }
+    return refreshing.current
+  }, [magazineId])
 
-  // ---- Composição do livro ---------------------------------------------------
-  const hasSubscribePage = !fullAccess && pageCount > 0
-  const subscribePageNumber = hasSubscribePage ? previewPages + 1 : null
-  const totalPages = pageCount + (hasSubscribePage ? 1 : 0)
-
-  // ---- Imagens sob demanda: janela atual ± LAZY_WINDOW -----------------------
-  const loadableWindow = useMemo(() => {
-    const set = new Set<number>()
-    if (!pageCount) return set
-    const from = Math.max(1, currentPage - LAZY_WINDOW)
-    const to = Math.min(pageCount, currentPage + LAZY_WINDOW)
-    for (let n = from; n <= to; n++) set.add(n)
-    return set
-  }, [currentPage, pageCount])
-
-  // ---- Montagem do PageFlip (uma vez por carga de dados) ---------------------
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el || loading || error || !data || totalPages === 0) return
-
-    const parent = el.parentElement
-    const larguraDisponivel = Math.max(
-      280,
-      parent ? parent.clientWidth - 16 : window.innerWidth - 32,
-    )
-    const alturaDisponivel = Math.max(320, Math.min(760, window.innerHeight * 0.72))
-
-    // Célula de página: a altura vem da proporção informada pela edição
-    // (page_ratio = largura/altura); a largura da célula nunca passa da metade
-    // da área (modo revista aberta) nem da altura máxima derivada da proporção.
-    const larguraPorPagina = Math.min(larguraDisponivel / 2, alturaDisponivel * pageRatio)
-    const pageFlip = new PageFlip(el, {
-      width: Math.round(larguraPorPagina),
-      height: Math.round(larguraPorPagina / pageRatio),
-      size: 'stretch',
-      minWidth: 220,
-      maxWidth: 1200,
-      minHeight: 100,
-      maxHeight: 1200,
-      showCover: true,
-      usePortrait: true,
-      mobileScrollSupport: false,
-      maxShadowOpacity: 0.5,
-      flippingTime: 700,
-      swipeDistance: 15,
-    })
-
-    // As divs .flipbook-page existem ANTES deste effect (render declarativo),
-    // então loadFromHTML encontra todas (page_count + página de assinatura).
-    pageFlip.loadFromHTML(el.querySelectorAll<HTMLDivElement>('.flipbook-page'))
-    pageFlipRef.current = pageFlip
-
-    pageFlip.on('flip', (e: { data: number }) => {
-      // e.data é o índice 0-based da página esquerda/superior do spread.
-      setCurrentPage(Math.min(pageCount, (e.data || 0) + 1))
-    })
-
-    return () => {
-      try {
-        pageFlip.destroy()
-      } catch {
-        /* já destruído */
+  // Carrega só as imagens próximas da página atual
+  const loadAround = useCallback(
+    async (center: number) => {
+      if (Date.now() - fetchedAt.current > TOKEN_MAX_AGE_MS) await refreshUrls()
+      const order = orderRef.current
+      for (let k = center - LOAD_BEHIND; k <= center + LOAD_AHEAD; k++) {
+        const pageNumber = order[k]
+        if (pageNumber === undefined) continue
+        const img = imgRefs.current.get(pageNumber)
+        const url = urlRef.current.get(pageNumber)
+        if (img && url && !img.getAttribute('src')) img.src = url
       }
-      pageFlipRef.current = null
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, loading, error, totalPages, pageRatio, pageCount])
+    },
+    [refreshUrls],
+  )
 
-  // ---- Teclado ←/→ -----------------------------------------------------------
+  // Se uma imagem falhar (token expirado), busca a rota de novo e tenta uma única vez
+  const retryImage = useCallback(
+    async (pageNumber: number) => {
+      if (retried.current.has(pageNumber)) return
+      retried.current.add(pageNumber)
+      await refreshUrls()
+      const img = imgRefs.current.get(pageNumber)
+      const url = urlRef.current.get(pageNumber)
+      if (img && url) img.src = url
+    },
+    [refreshUrls],
+  )
+
+  // Registra o clique em link/anúncio sem atrasar a abertura da nova aba
+  const logClick = useCallback(
+    (page: number, url: string) => {
+      const user = currentUserId()
+      if (!user) return
+      pb.collection('magazine_clicks')
+        .create({ user, magazine: magazineId, page, url })
+        .catch(() => undefined)
+    },
+    [magazineId],
+  )
+
+  // 2) Monta o livro quando os dados chegam
+  useEffect(() => {
+    const host = hostRef.current
+    if (!data || !host) return
+
+    const { magazine, full_access, pages } = data
+    const ratio = magazine.page_ratio && magazine.page_ratio > 0 ? magazine.page_ratio : 0.72
+    const sorted = [...pages].sort((a, b) => a.page_number - b.page_number)
+
+    orderRef.current = sorted.map((p) => p.page_number)
+    urlRef.current = new Map(sorted.map((p) => [p.page_number, p.image_url]))
+    imgRefs.current = new Map()
+    retried.current = new Set()
+    fetchedAt.current = Date.now()
+
+    const stop = (e: Event) => e.stopPropagation()
+    const root = document.createElement('div') // a biblioteca remove este nó ao ser destruída
+    host.appendChild(root)
+    const nodes: HTMLElement[] = []
+
+    sorted.forEach((p) => {
+      const page = document.createElement('div')
+      page.className = 'nfb-page'
+      page.dataset.density = 'soft'
+
+      const img = document.createElement('img')
+      img.alt = `Página ${p.page_number}`
+      img.draggable = false
+      img.decoding = 'async'
+      img.addEventListener('contextmenu', (e) => e.preventDefault())
+      img.addEventListener('load', () => page.classList.add('nfb-loaded'))
+      img.addEventListener('error', () => {
+        void retryImage(p.page_number)
+      })
+      page.appendChild(img)
+      imgRefs.current.set(p.page_number, img)
+
+      ;(p.links ?? []).forEach((link) => {
+        if (!link?.url) return
+        const a = document.createElement('a')
+        a.className = 'nfb-link'
+        a.href = link.url
+        a.target = '_blank'
+        a.rel = 'noopener noreferrer'
+        a.title = link.url
+        a.style.left = `${link.x}%`
+        a.style.top = `${link.y}%`
+        a.style.width = `${link.w}%`
+        a.style.height = `${link.h}%`
+        // impede que o clique no link vire a página
+        a.addEventListener('mousedown', stop)
+        a.addEventListener('touchstart', stop, { passive: true })
+        a.addEventListener('click', (e) => {
+          e.stopPropagation()
+          logClick(p.page_number, link.url)
+        })
+        page.appendChild(a)
+      })
+
+      nodes.push(page)
+    })
+
+    // Página de assinatura logo depois da prévia (conteúdo React entra via portal)
+    let paywall: HTMLElement | null = null
+    if (!full_access) {
+      paywall = document.createElement('div')
+      paywall.className = 'nfb-page nfb-paywall'
+      paywall.dataset.density = 'soft'
+      paywall.addEventListener('mousedown', stop)
+      paywall.addEventListener('touchstart', stop, { passive: true })
+      nodes.push(paywall)
+    }
+
+    const baseWidth = 550
+    const settings: Partial<PageFlipSettings> = {
+      width: baseWidth,
+      height: Math.round(baseWidth / ratio),
+      size: 'stretch',
+      minWidth: 260,
+      maxWidth: 900,
+      minHeight: Math.round(260 / ratio),
+      maxHeight: Math.round(900 / ratio),
+      showCover: true,
+      usePortrait: true, // celular: 1 página; computador: revista aberta em 2
+      autoSize: true,
+      drawShadow: true,
+      maxShadowOpacity: 0.4,
+      flippingTime: 700,
+      mobileScrollSupport: false,
+    }
+
+    const flip = new PageFlip(root, settings)
+    flip.loadFromHTML(nodes)
+    flip.on('flip', (e) => {
+      const i = Number(e.data) || 0
+      setIndex(i)
+      void loadAround(i)
+    })
+
+    flipRef.current = flip
+    setBookSize(nodes.length)
+    setPaywallNode(paywall)
+    setIndex(0)
+    void loadAround(0)
+
+    return () => {
+      flipRef.current = null
+      setPaywallNode(null)
+      try {
+        flip.destroy()
+      } catch {
+        /* ignorar */
+      }
+      if (root.parentNode) root.parentNode.removeChild(root)
+    }
+  }, [data, loadAround, retryImage, logClick])
+
+  // Setas do teclado
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const pf = pageFlipRef.current
-      if (!pf) return
-      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-      if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        pf.flipNext()
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        pf.flipPrev()
-      }
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      if (e.key === 'ArrowRight') flipRef.current?.flipNext()
+      if (e.key === 'ArrowLeft') flipRef.current?.flipPrev()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // ---- Clique em link: grava magazine_clicks antes de abrir ------------------
-  const handleClickLink = useCallback(
-    (link: { url: string }, pageNumber: number) => {
-      // stopPropagation no próprio <a> evita que o flipbook vir a página;
-      // aqui só resta gravar o clique e abrir em nova aba.
-      if (user) {
-        // Regra da coleção magazine_clicks: create = auth.id != "" &&
-        // user = @request.auth.id. Fire-and-forget: não bloqueia a abertura.
-        pb.collection('magazine_clicks')
-          .create({ user: user.id, magazine: magazineId, page: pageNumber, url: link.url })
-          .catch(() => {})
-      }
-      window.open(link.url, '_blank', 'noopener,noreferrer')
-    },
-    [user, magazineId],
-  )
-
-  // ---- Falha de imagem: agenda recarga única das URLs ------------------------
-  const handleImageError = useCallback((pageNumber: number) => {
-    setFailedPages((prev) => {
-      const next = new Set(prev)
-      next.add(pageNumber)
-      return next
-    })
-    if (!reloadedRef.current) {
-      reloadedRef.current = true
-      setReloadKey((k) => k + 1)
-    }
-  }, [])
-
-  // ---- Barra -----------------------------------------------------------------
-  const goPrev = useCallback(() => pageFlipRef.current?.flipPrev(), [])
-  const goNext = useCallback(() => pageFlipRef.current?.flipNext(), [])
-
-  const handleBuy = useCallback(
-    (_magazineId: string) => {
-      // Mesmo padrão do MagazineReader: visitante vai ao login e volta.
-      if (!user) {
-        navigate(`/login?redirect=${encodeURIComponent(window.location.pathname)}`)
-        return
-      }
-      navigate('/planos')
-    },
-    [user, navigate],
-  )
-
-  // ---- Render ----------------------------------------------------------------
-  if (loading) {
-    return (
-      <div
-        className={cn('flex w-full items-center justify-center py-24', className)}
-        role="status"
-        aria-live="polite"
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
-        <span className="sr-only">Carregando páginas da edição…</span>
-      </div>
-    )
+  if (error) {
+    return <div className="nfb-msg">{error}</div>
   }
 
-  if (error || !data) {
-    return (
-      <div className={cn('flex w-full flex-col items-center gap-3 py-20 text-center', className)}>
-        <p className="text-sm text-muted-foreground">
-          {error || 'Não foi possível carregar as páginas da edição.'}
-        </p>
-        <Button
-          variant="outline"
-          onClick={() => setReloadKey((k) => k + 1)}
-          className="rounded-full"
-        >
-          Tentar novamente
-        </Button>
-      </div>
-    )
-  }
-
-  const magazineTitle = data.magazine.title
-  const alturaSkeleton = `calc((min(100vw - 32px, 1200px) / 2) / ${pageRatio})`
+  const total = data?.magazine.page_count ?? 0
+  const onPaywall = !!paywallNode && index >= orderRef.current.length
+  const currentNumber = orderRef.current[index] ?? orderRef.current.length
+  const label = !data
+    ? ''
+    : onPaywall
+      ? `Fim da prévia · ${total} páginas`
+      : `${currentNumber} / ${total}`
 
   return (
-    <div className={cn('flex w-full flex-col items-center gap-4', className)}>
-      {/* Livro. min-h-[280px] garante a célula mínima do StPageFlip. */}
-      <div className="w-full max-w-[1200px] px-2">
-        <div
-          ref={containerRef}
-          className="w-full"
-          style={{ minHeight: 280 }}
-          role="region"
-          aria-label={`Leitor da edição ${magazineTitle}`}
-        >
-          {Array.from({ length: totalPages }, (_, i) => {
-            const n = i + 1 // 1-based
-            const isCover = n === 1
-            const isSubscribe = hasSubscribePage && n === subscribePageNumber
-            const pageData = pagesByNumber.get(n)
+    <div className="nfb">
+      <style>{CSS}</style>
 
-            // Janela lazy: apenas atual ±3 recebe <img>.
-            const shouldLoad = loadableWindow.has(n) || isCover
-            const imgSrc = pageData?.image_url || ''
-            const emFalha = failedPages.has(n) && !reloadedRef.current
+      {!data && <div className="nfb-msg">Carregando a edição…</div>}
 
-            return (
-              <div
-                key={n}
-                className="flipbook-page"
-                style={{ backgroundColor: '#fff', overflow: 'hidden' }}
-              >
-                {isSubscribe ? (
-                  <SubscribePage magazineId={magazineId} onBuy={handleBuy} />
-                ) : shouldLoad && imgSrc && !emFalha ? (
-                  <PageImage
-                    src={imgSrc}
-                    pageNumber={n}
-                    magazineTitle={magazineTitle}
-                    onError={handleImageError}
-                  />
-                ) : (
-                  <div
-                    className="flex h-full w-full items-center justify-center bg-muted/40"
-                    style={{ aspectRatio: pageRatio }}
-                    aria-hidden="true"
-                  >
-                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground/60" />
-                  </div>
-                )}
+      <div ref={hostRef} className="nfb-host" />
 
-                {/* Áreas clicáveis: posição em % da página; clique grava
-                    magazine_clicks e NÃO vira a página (stopPropagation). */}
-                {shouldLoad &&
-                  (pageData?.links || []).map((link, idx) => (
-                    <a
-                      key={idx}
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleClickLink(link, n)
-                      }}
-                      className="absolute z-10 block transition-shadow hover:outline hover:outline-2 hover:outline-primary/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                      style={{
-                        left: `${link.x}%`,
-                        top: `${link.y}%`,
-                        width: `${link.w}%`,
-                        height: `${link.h}%`,
-                      }}
-                      aria-label={`Abrir link da página ${n}`}
-                    />
-                  ))}
-              </div>
-            )
-          })}
+      {data && (
+        <div className="nfb-bar">
+          <button
+            type="button"
+            onClick={() => flipRef.current?.flipPrev()}
+            disabled={index <= 0}
+            aria-label="Página anterior"
+          >
+            ‹ Anterior
+          </button>
+          <span className="nfb-count" aria-live="polite">
+            {label}
+          </span>
+          <button
+            type="button"
+            onClick={() => flipRef.current?.flipNext()}
+            disabled={index >= bookSize - 1}
+            aria-label="Próxima página"
+          >
+            Próxima ›
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Barra inferior discreta: anterior | contador | próxima */}
-      <nav
-        className="flex items-center gap-2 rounded-full border border-border bg-card/90 px-2 py-1.5 shadow-sm backdrop-blur"
-        aria-label="Navegação de páginas da revista"
-      >
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Página anterior"
-          onClick={goPrev}
-          disabled={currentPage <= 1}
-          className="h-9 w-9 rounded-full text-foreground hover:bg-muted"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="min-w-[4.5rem] text-center text-sm font-medium tabular-nums text-foreground">
-          {currentPage} / {pageCount || totalPages}
-          {hasSubscribePage && currentPage === subscribePageNumber ? '+' : ''}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Próxima página"
-          onClick={goNext}
-          disabled={currentPage >= totalPages}
-          className="h-9 w-9 rounded-full text-foreground hover:bg-muted"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </nav>
-      <p className="text-[11px] text-muted-foreground">
-        Use as setas ← → do teclado ou arraste o canto da página.
-        {failedPages.size > 0 ? ' Algumas imagens falharam ao carregar.' : ''}
-      </p>
+      {paywallNode &&
+        createPortal(
+          <div className="nfb-paywall-inner">
+            <h3>Continue lendo a edição completa</h3>
+            <p>
+              Assine o Educação SST+ e tenha acesso a todas as edições da Revista, cursos e aulas ao
+              vivo.
+            </p>
+            <a className="nfb-btn" href={subscribeHref}>
+              Assinar
+            </a>
+            {renderPurchase ? <div className="nfb-buy">{renderPurchase()}</div> : null}
+          </div>,
+          paywallNode,
+        )}
     </div>
   )
 }
 
-// ---- <img> da página (componente à parte para manter o loop simples) ----------
-function PageImage({
-  src,
-  pageNumber,
-  magazineTitle,
-  onError,
-}: {
-  src: string
-  pageNumber: number
-  magazineTitle: string
-  onError: (n: number) => void
-}) {
-  return (
-    <img
-      src={src}
-      alt={`Página ${pageNumber} da edição ${magazineTitle}`}
-      className="h-full w-full object-cover"
-      loading="lazy"
-      onError={() => onError(pageNumber)}
-    />
-  )
-}
-
-// ---- Página de assinatura (prévia esgotada) -----------------------------------
-function SubscribePage({ magazineId, onBuy }: { magazineId: string; onBuy: (id: string) => void }) {
-  return (
-    <div
-      className="flex h-full w-full flex-col items-center justify-center gap-4 bg-card px-6 py-10 text-center"
-      style={{ colorScheme: 'light' }}
-    >
-      <h2 className="font-serif text-xl font-bold text-foreground md:text-2xl">
-        Continue lendo a edição completa
-      </h2>
-      <p className="max-w-sm text-sm text-muted-foreground md:text-base">
-        Assine o Educação SST+ e tenha acesso a todas as edições da Revista, cursos e aulas ao vivo.
-      </p>
-      <div className="flex w-full max-w-xs flex-col gap-2">
-        <Button
-          onClick={() => onBuy(magazineId)}
-          className="h-11 rounded-full bg-[#FDBE2D] font-bold text-[#1C1B18] hover:bg-[#e0a724]"
-        >
-          Assinar
-        </Button>
-        <MagazineBuyButton magazineId={magazineId} onBuy={onBuy} className="w-full" />
-      </div>
-    </div>
-  )
-}
+const CSS = `
+.nfb{width:100%;max-width:1200px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:14px;user-select:none;-webkit-user-select:none}
+.nfb-host{width:100%}
+.nfb-page{position:relative;overflow:hidden;background:#eef2ee}
+.nfb-page img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .25s;pointer-events:none}
+.nfb-page.nfb-loaded img{opacity:1}
+.nfb-page:not(.nfb-loaded):not(.nfb-paywall)::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#eef2ee 0%,#f8faf8 50%,#eef2ee 100%);background-size:200% 100%;animation:nfb-shimmer 1.4s infinite}
+@keyframes nfb-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.nfb-link{position:absolute;z-index:3;border-radius:4px;outline:2px solid transparent;transition:outline-color .2s,background-color .2s}
+.nfb-link:hover{outline-color:rgba(242,140,40,.9);background-color:rgba(242,140,40,.08)}
+.nfb-paywall{background:#0f3d2e;color:#fff}
+.nfb-paywall-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:10%;text-align:center}
+.nfb-paywall-inner h3{margin:0;font-size:clamp(18px,2.4vw,28px);line-height:1.2;color:#fff}
+.nfb-paywall-inner p{margin:0;font-size:clamp(13px,1.4vw,16px);opacity:.9}
+.nfb-btn{display:inline-block;background:#f28c28;color:#fff;font-weight:700;padding:12px 32px;border-radius:999px;text-decoration:none}
+.nfb-btn:hover{filter:brightness(1.05)}
+.nfb-buy{margin-top:4px}
+.nfb-bar{display:flex;align-items:center;gap:16px}
+.nfb-bar button{border:1px solid #0f3d2e;background:#fff;color:#0f3d2e;border-radius:999px;padding:8px 18px;font-weight:600;cursor:pointer}
+.nfb-bar button:disabled{opacity:.35;cursor:default}
+.nfb-count{min-width:110px;text-align:center;font-variant-numeric:tabular-nums;color:#0f3d2e}
+.nfb-msg{padding:48px 16px;text-align:center;color:#555}
+`

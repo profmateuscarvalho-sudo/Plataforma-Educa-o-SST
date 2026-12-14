@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { BackToHub } from '@/components/student/BackToHub'
 import { MagazineBuyButton } from '@/components/magazine/MagazineBuyButton'
 import { MagazineReaderFrame } from '@/components/magazine/MagazineReaderFrame'
-import { NativeFlipbook } from '@/components/magazine/NativeFlipbook'
+import NativeFlipbook from '@/components/magazine/NativeFlipbook'
 import { CheckoutModal } from '@/components/CheckoutModal'
 import { useAuth } from '@/hooks/use-auth'
 import { usePurchasedMagazines } from '@/hooks/use-purchased-magazines'
@@ -92,6 +92,12 @@ export default function MagazineReader() {
       </div>
     )
 
+  // Edição com leitor NATIVO: o acesso é controlado PÁGINA A PÁGINA pela rota
+  // /backend/v1/magazine-pages (prévia + página de assinatura dentro do livro).
+  // Não aplica a checagem do magazine-read-link nem a tela de cadeado —
+  // qualquer usuário logado (inclusive Free) folheia a prévia.
+  const isNativeReader = magazine?.reader_source === 'native'
+
   return (
     <div className="min-h-[calc(100vh-64px)] bg-background flex flex-col text-foreground">
       <div className="bg-card border-b border-border px-4 md:px-6 py-3.5 flex items-center justify-between gap-3 text-card-foreground">
@@ -129,7 +135,21 @@ export default function MagazineReader() {
       </div>
 
       <div className="flex-1 flex items-center justify-center p-3 md:p-6 bg-muted/20">
-        {linkLoading ? (
+        {isNativeReader ? (
+          <NativeFlipbook
+            magazineId={magazine.id}
+            onRequireLogin={() =>
+              navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
+            }
+            renderPurchase={() => (
+              <MagazineBuyButton
+                magazineId={magazine.id}
+                onBuy={handleBuy}
+                className="w-full max-w-xs"
+              />
+            )}
+          />
+        ) : linkLoading ? (
           <div className="py-20 text-sm text-muted-foreground font-medium">
             Carregando revista...
           </div>
@@ -155,8 +175,6 @@ export default function MagazineReader() {
               Ver planos de assinatura
             </Button>
           </div>
-        ) : magazine.reader_source === 'native' ? (
-          <NativeFlipbook magazineId={magazine.id} className="w-full" />
         ) : (
           <MagazineReaderFrame
             title={magazine.title}

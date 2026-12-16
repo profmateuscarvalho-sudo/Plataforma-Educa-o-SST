@@ -15,6 +15,8 @@ export interface CursoEmAndamento {
   aulaIndex: number
   totalAulas: number
   pct: number
+  /** Todas as aulas concluídas → o card mostra "Revisar curso". */
+  concluido?: boolean
 }
 
 export interface MuralItem {
@@ -51,8 +53,8 @@ export function useHubData() {
       .catch(() => {})
   }, [user])
 
-  // Último curso em andamento: o mais recente que o aluno pode acessar, tem
-  // aulas e ainda não foi 100% concluído. Popula "Continue de onde parou".
+  // Último curso em andamento: o mais recente que o aluno pode acessar e que
+  // tem aulas — incluindo o 100% concluído, que vira "Revisar curso".
   useEffect(() => {
     let vivo = true
     setCarregandoAula(true)
@@ -67,33 +69,61 @@ export function useHubData() {
     }
     ;(async () => {
       try {
+        const comps = await pb
+          .collection('lesson_completions')
+          .getFullList({ filter: `user="${user.id}"` })
+          .catch(() => [])
+        const feitas = new Set((comps as any[]).map((c) => c.lesson))
+        let cursoInacabado: CursoEmAndamento | null = null
+        let cursoConcluido: CursoEmAndamento | null = null
         for (const course of candidatos) {
-          const [mods, aulas, comps] = await Promise.all([
+          const [mods, aulas] = await Promise.all([
             getCourseModules(course.id).catch(() => [] as Module[]),
             getCourseLessons(course.id).catch(() => [] as Lesson[]),
-            pb
-              .collection('lesson_completions')
-              .getFullList({ filter: `user="${user.id}"` })
-              .catch(() => []),
           ])
           if (!vivo) return
           if (aulas.length === 0) continue
-          const feitas = new Set(comps.map((c: any) => c.lesson))
-          const restantes = aulas.filter((a) => !feitas.has(a.id))
-          if (restantes.length === 0) continue // 100% concluído: próximo candidato
+          // Ordem de estudo = módulos por order, aulas por order DENTRO do
+          // módulo (mesma ordem da página da aula, não a ordenação plana
+          // order,created do serviço).
+          const modsOrdenados = [...mods].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+          const aulasOrdenadas = modsOrdenados.flatMap((m) =>
+            aulas.filter((a) => a.module === m.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+          )
+          const restantes = aulasOrdenadas.filter((a) => !feitas.has(a.id))
+          const pct = Math.round(
+            ((aulasOrdenadas.length - restantes.length) / aulasOrdenadas.length) * 100,
+          )
+          if (restantes.length === 0) {
+            // 100% concluído: guarda o 1º desses para "Revisar curso" e segue
+            // procurando um curso com aula pendente mais recente.
+            if (!cursoConcluido)
+              cursoConcluido = {
+                course,
+                modulo: modsOrdenados[0] || null,
+                aula: aulasOrdenadas[0] || null,
+                aulaIndex: 1,
+                totalAulas: aulasOrdenadas.length,
+                pct,
+                concluido: true,
+              }
+            continue
+          }
           const aula = restantes[0]
-          const modulo = mods.find((m) => m.id === aula.module) || null
-          const pct = Math.round(((aulas.length - restantes.length) / aulas.length) * 100)
-          setEmAndamento({
+          cursoInacabado = {
             course,
-            modulo,
+            modulo: mods.find((m) => m.id === aula.module) || null,
             aula,
-            aulaIndex: aulas.indexOf(aula) + 1,
-            totalAulas: aulas.length,
+            aulaIndex: aulasOrdenadas.indexOf(aula) + 1,
+            totalAulas: aulasOrdenadas.length,
             pct,
-          })
+            concluido: false,
+          }
           break
         }
+        // Primeiro prefere um curso com aula pendente; sem nenhum, o curso
+        // 100% concluído (o botão vira "Revisar curso").
+        setEmAndamento(cursoInacabado || cursoConcluido)
       } finally {
         if (vivo) setCarregandoAula(false)
       }

@@ -5,7 +5,7 @@
 // navega para o leitor (/plataforma/revista/:id), onde o hook central
 // useMagazineReadLink decide o acesso (cadeado + MagazineBuyButton).
 import { Link } from 'react-router-dom'
-import { BookOpen, ChevronRight, Newspaper, PlayCircle } from 'lucide-react'
+import { BookOpen, BookOpenCheck, ChevronRight, Newspaper, PlayCircle } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { urlArquivo, type CursoEmAndamento } from '@/components/hub/useHubData'
 import { extractMagazineIssueNumber, formatMagazineMonthYear } from '@/lib/magazine-utils'
@@ -69,11 +69,14 @@ export function HubHighlights({ emAndamento, carregandoAula, revista }: HubHighl
             <p className="mt-3 text-sm font-semibold leading-snug line-clamp-2">
               {emAndamento.course.title}
             </p>
-            {emAndamento.aula && (
+            {emAndamento.aula && !emAndamento.concluido && (
               <p className="mt-1 text-xs text-[#F4F1E8]/75 line-clamp-1">
                 Próxima aula: {emAndamento.aula.title}
                 {emAndamento.modulo ? ` · ${emAndamento.modulo.title}` : ''}
               </p>
+            )}
+            {emAndamento.concluido && (
+              <p className="mt-1 text-xs text-[#F4F1E8]/75">Curso 100% concluído — parabéns!</p>
             )}
             <div className="mt-4 flex-1">
               <ProgressoAula pct={emAndamento.pct} />
@@ -83,8 +86,17 @@ export function HubHighlights({ emAndamento, carregandoAula, revista }: HubHighl
                 to={`/plataforma/curso/${emAndamento.course.id}/aula/${emAndamento.aula.id}`}
                 className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#FDBE2D] px-5 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#F0AF17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBE2D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F3A2E]"
               >
-                <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                Continuar aula {emAndamento.aulaIndex} →
+                {emAndamento.concluido ? (
+                  <>
+                    <BookOpenCheck className="h-4 w-4" aria-hidden="true" />
+                    Revisar curso
+                  </>
+                ) : (
+                  <>
+                    <PlayCircle className="h-4 w-4" aria-hidden="true" />
+                    Continuar aula {emAndamento.aulaIndex} →
+                  </>
+                )}
               </Link>
             )}
           </>

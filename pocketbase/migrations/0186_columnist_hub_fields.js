@@ -1,11 +1,20 @@
 // ---------------------------------------------------------------------------
-// 0186 — HUB PARTE 2, BLOCO A (complemento da 0185): colunista
-// - articles: summary (text), columnist_notes (text), published_edition
-//   (relation → magazines)
-// - app_settings: sementes columnist_term_text e columnist_term_version ('1')
-// - email_logs.email_type: novos tipos usados pelos hooks de colunista
-//   (columnist_termo_enviado, columnist_artigo_enviado)
-// JSVM: tudo dentro do callback migrate(app) — usar o parâmetro app, NÃO $app.
+// 0186 — HUB PARTE 2a (colunista): schema só do que falta no banco ao vivo.
+// (A 0185 antiga foi descartada com a v0.0.479 — nada dela existe no banco;
+//  este arquivo é novo e nunca foi aplicado.)
+//
+// - users.columnist (bool, default false) e users.column_name (text)
+// - articles.columnist (relation → users, nullable), resumo (text),
+//   columnist_observations (text) e status + em_revisao/ajustes/publicado
+//   (valores existentes draft|submitted|approved|rejected preservados)
+// - coleção columnist_terms (texto, versao, ativo) — leitura p/ autenticados,
+//   escrita null (só superuser/admin do painel)
+// - coleção columnist_acceptances (user, versao, data, ip) — usuário vê/cria
+//   só os seus; admin tudo
+// - semente idempotente do termo vigente (versao '1', ativo)
+// JSVM: tudo dentro do callback migrate(app) — parâmetro app, NUNCA $app.
+// Padrões de field copiados da 0164/0061 (construtores tipados) e acesso a
+// select values por property (padrão 0149/0162, comprovado nesta plataforma).
 // ---------------------------------------------------------------------------
 migrate(
   (app) => {
@@ -18,59 +27,112 @@ migrate(
       }
     }
 
-    // --- articles: summary, columnist_notes, published_edition ---
+    // ---------- (1) users: columnist + column_name ----------
+    var u = app.findCollectionByNameOrId('users')
+    var mudouU = false
+    if (!temCampo(u, 'columnist')) {
+      u.fields.add(new BoolField({ name: 'columnist' }))
+      mudouU = true
+    }
+    if (!temCampo(u, 'column_name')) {
+      u.fields.add(new TextField({ name: 'column_name', max: 200 }))
+      mudouU = true
+    }
+    if (mudouU) app.save(u)
+
+    // ---------- (2) articles: columnist, resumo, columnist_observations, status ----------
     var a = app.findCollectionByNameOrId('articles')
-    var mudou = false
-    if (!temCampo(a, 'summary')) {
-      a.fields.add(new Field({ type: 'text', name: 'summary', max: 300 }))
-      mudou = true
-    }
-    if (!temCampo(a, 'columnist_notes')) {
-      a.fields.add(new Field({ type: 'text', name: 'columnist_notes', max: 2000 }))
-      mudou = true
-    }
-    if (!temCampo(a, 'published_edition')) {
+    var mudouA = false
+    if (!temCampo(a, 'columnist')) {
       a.fields.add(
-        new Field({
-          type: 'relation',
-          name: 'published_edition',
-          collectionId: app.findCollectionByNameOrId('magazines').id,
+        new RelationField({
+          name: 'columnist',
+          collectionId: '_pb_users_auth_',
           cascadeDelete: false,
           maxSelect: 1,
           required: false,
         }),
       )
-      mudou = true
+      mudouA = true
     }
-    if (mudou) app.save(a)
-
-    // --- email_logs: novos tipos de e-mail do fluxo de colunista ---
-    var el = app.findCollectionByNameOrId('email_logs')
-    var campo = el.fields.getByName('email_type')
-    var valores = campo.get('values') || []
-    var novos = ['columnist_termo_enviado', 'columnist_artigo_enviado']
-    var adicionou = false
-    for (var i = 0; i < novos.length; i++) {
-      if (valores.indexOf(novos[i]) === -1) {
-        valores.push(novos[i])
-        adicionou = true
+    if (!temCampo(a, 'resumo')) {
+      a.fields.add(new TextField({ name: 'resumo', max: 2000 }))
+      mudouA = true
+    }
+    if (!temCampo(a, 'columnist_observations')) {
+      a.fields.add(new TextField({ name: 'columnist_observations', max: 4000 }))
+      mudouA = true
+    }
+    // status: preserva os 4 valores existentes e ADICIONA os novos (padrão 0149/0162)
+    var statusField = a.fields.getByName('status')
+    var vals = statusField.values || []
+    var novosStatus = ['em_revisao', 'ajustes', 'publicado']
+    var addStatus = false
+    for (var s = 0; s < novosStatus.length; s++) {
+      if (vals.indexOf(novosStatus[s]) === -1) {
+        vals.push(novosStatus[s])
+        addStatus = true
       }
     }
-    if (adicionou) {
-      campo.set('values', valores)
-      app.save(el)
+    if (addStatus) {
+      statusField.values = vals
+      mudouA = true
     }
+    if (mudouA) app.save(a)
 
-    // --- app_settings: sementes do termo (idempotente) ---
-    var sementes = [
-      {
-        key: 'columnist_term_version',
-        value: '1',
-      },
-      {
-        key: 'columnist_term_text',
-        value:
-          'TERMO DE AUTORIZAÇÃO DE PUBLICAÇÃO E LICENÇA DE USO — REVISTA EDUCAÇÃO SST\n\n' +
+    // ---------- (3) columnist_terms ----------
+    // Leitura para qualquer autenticado; escrita null (só superuser no painel).
+    var terms = new Collection({
+      type: 'base',
+      name: 'columnist_terms',
+      listRule: '@request.auth.id != ""',
+      viewRule: '@request.auth.id != ""',
+      createRule: null,
+      updateRule: null,
+      deleteRule: null,
+      fields: [
+        new EditorField({ name: 'texto' }),
+        new TextField({ name: 'versao', required: true, max: 50 }),
+        new BoolField({ name: 'ativo' }),
+      ],
+    })
+    app.save(terms)
+
+    // ---------- (4) columnist_acceptances ----------
+    // Usuário vê/cria só os seus (checando @request.auth); admin vê tudo.
+    var accepts = new Collection({
+      type: 'base',
+      name: 'columnist_acceptances',
+      listRule:
+        '@request.auth.id != "" && (user = @request.auth.id || @request.auth.role = "admin")',
+      viewRule:
+        '@request.auth.id != "" && (user = @request.auth.id || @request.auth.role = "admin")',
+      createRule:
+        '@request.auth.id != "" && user = @request.auth.id && @request.body.user = @request.auth.id',
+      updateRule: '@request.auth.id != "" && @request.auth.role = "admin"',
+      deleteRule: '@request.auth.id != "" && @request.auth.role = "admin"',
+      fields: [
+        new RelationField({
+          name: 'user',
+          collectionId: '_pb_users_auth_',
+          required: true,
+          maxSelect: 1,
+          cascadeDelete: true,
+        }),
+        new TextField({ name: 'versao', required: true, max: 50 }),
+        new DateField({ name: 'data' }),
+        new TextField({ name: 'ip', max: 64 }),
+      ],
+    })
+    app.save(accepts)
+
+    // ---------- (5) semente do termo vigente (idempotente) ----------
+    var existentes = app.findRecordsByFilter('columnist_terms', '', '', 1, 0)
+    if (existentes.length === 0) {
+      var termoRec = new Record(terms)
+      termoRec.set(
+        'texto',
+        'TERMO DE AUTORIZAÇÃO DE PUBLICAÇÃO E LICENÇA DE USO — REVISTA EDUCAÇÃO SST\n\n' +
           'Eu, autor(a) do artigo submetido, declaro que sou o(a) titular legítimo(a) do conteúdo ' +
           'apresentado, de autoria original e própria, e que ele não infringe direitos de terceiros, ' +
           'incluídos direitos autorais, de imagem, de honra e de propriedade intelectual.\n\n' +
@@ -91,52 +153,54 @@ migrate(
           'publicá-lo em outros veículos, desde que citada a primeira publicação na Revista Educação SST.\n\n' +
           'Ao marcar "Aceito o termo" na plataforma, declaro que li e concordo integralmente com este ' +
           'termo de autorização de publicação e licença de uso.',
-      },
-    ]
-    var settingsCol = app.findCollectionByNameOrId('app_settings')
-    for (var s = 0; s < sementes.length; s++) {
-      var seed = sementes[s]
-      var achados = app.findRecordsByFilter('app_settings', "key = '" + seed.key + "'", '', 1, 0)
-      if (achados.length === 0) {
-        var rec = new Record(settingsCol)
-        rec.set('key', seed.key)
-        rec.set('value', seed.value)
-        app.save(rec)
-      }
+      )
+      termoRec.set('versao', '1')
+      termoRec.set('ativo', true)
+      app.save(termoRec)
+      console.log('[0186] semente do termo de colunista criada (versao 1, ativo)')
     }
   },
   (app) => {
-    // Reverter: remover os campos de articles criados aqui e os registros de
-    // semente (as opções novas do select email_type permanecem — inofensivas).
+    // rollback — só derruba o que esta migração criou; nada real é apagado além
+    // dos campos/coleções/termo semeado aqui.
+    try {
+      app.delete(app.findCollectionByNameOrId('columnist_acceptances'))
+    } catch (_) {}
+    try {
+      app.delete(app.findCollectionByNameOrId('columnist_terms'))
+    } catch (_) {}
     try {
       var a2 = app.findCollectionByNameOrId('articles')
       try {
-        a2.fields.removeByName('published_edition')
+        a2.fields.removeByName('columnist_observations')
       } catch (_) {}
       try {
-        a2.fields.removeByName('columnist_notes')
+        a2.fields.removeByName('resumo')
       } catch (_) {}
       try {
-        a2.fields.removeByName('summary')
+        a2.fields.removeByName('columnist')
+      } catch (_) {}
+      try {
+        var statusF = a2.fields.getByName('status')
+        var vals2 = (statusF.values || []).slice()
+        var remove = ['em_revisao', 'ajustes', 'publicado']
+        var restam = []
+        for (var i = 0; i < vals2.length; i++) {
+          if (remove.indexOf(vals2[i]) === -1) restam.push(vals2[i])
+        }
+        statusF.values = restam
       } catch (_) {}
       app.save(a2)
     } catch (_) {}
     try {
-      var chaves = [
-        'columnist_term_text',
-        'columnist_term_version',
-        'columnist_term_accept:detalhe',
-      ]
-      for (var c = 0; c < chaves.length; c++) {
-        var registros = app.findRecordsByFilter(
-          'app_settings',
-          "key = '" + chaves[c] + "'",
-          '',
-          200,
-          0,
-        )
-        for (var r = 0; r < registros.length; r++) app.delete(registros[r])
-      }
+      var u2 = app.findCollectionByNameOrId('users')
+      try {
+        u2.fields.removeByName('column_name')
+      } catch (_) {}
+      try {
+        u2.fields.removeByName('columnist')
+      } catch (_) {}
+      app.save(u2)
     } catch (_) {}
   },
 )

@@ -265,6 +265,50 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
   var previousStatus = record.getString('status')
   var alreadyPaid = previousStatus === 'paid'
 
+  // GUARDA DE VALOR (segurança, decisão do dono): o valor cobrado pelo iPag
+  // precisa bater com o amount gravado no banco. Se não bater, não altera
+  // nada e registra no log. Inline (JSVM não enxerga top-level de outro
+  // arquivo) — repetida no callback GET mais abaixo.
+  var dbAmount = Math.round((Number(record.getFloat('amount')) || 0) * 100)
+  var ipagAmountRaw = 0
+  if (attributes.amount != null) {
+    ipagAmountRaw = Number(
+      typeof attributes.amount === 'object'
+        ? attributes.amount.value || attributes.amount.amount || 0
+        : attributes.amount,
+    )
+  } else if (consultData.amount != null) {
+    ipagAmountRaw = Number(consultData.amount)
+  }
+  var ipagAmount = Math.round(ipagAmountRaw * 100)
+  var amountOk = dbAmount > 0 && ipagAmount > 0 && dbAmount === ipagAmount
+  if (mappedStatus === 'paid' && !amountOk) {
+    console.error(
+      '[ipag-webhook] GUARDA DE VALOR: iPag diz pago mas amount difere — db=' +
+        dbAmount +
+        ' ipag=' +
+        ipagAmount +
+        ' order_id=' +
+        orderId +
+        '. Nada alterado.',
+    )
+    $app
+      .logger()
+      .error(
+        '[ipag-webhook] Guarda de valor rejeitou confirmação (amount difere do banco)',
+        'order_id',
+        orderId,
+        'dbAmount',
+        dbAmount,
+        'ipagAmount',
+        ipagAmount,
+      )
+    return e.json(403, {
+      error: 'Verificação falhou: valor da transação no iPag difere do registro.',
+      order_id: orderId,
+    })
+  }
+
   var productType = record.getString('product_type')
   var userId = record.getString('user')
   var planId = record.getString('plan_id')
@@ -2470,6 +2514,50 @@ routerAdd('GET', '/backend/v1/ipag-webhook', (e) => {
 
   var previousStatus = record.getString('status')
   var alreadyPaid = previousStatus === 'paid'
+
+  // GUARDA DE VALOR (segurança, decisão do dono): o valor cobrado pelo iPag
+  // precisa bater com o amount gravado no banco. Se não bater, não altera
+  // nada e registra no log. INLINE neste callback GET (a cópia do POST está
+  // lá em cima; JSVM não enxerga top-level entre callbacks).
+  var dbAmount2 = Math.round((Number(record.getFloat('amount')) || 0) * 100)
+  var ipagAmountRaw2 = 0
+  if (attributes.amount != null) {
+    ipagAmountRaw2 = Number(
+      typeof attributes.amount === 'object'
+        ? attributes.amount.value || attributes.amount.amount || 0
+        : attributes.amount,
+    )
+  } else if (consultData.amount != null) {
+    ipagAmountRaw2 = Number(consultData.amount)
+  }
+  var ipagAmount2 = Math.round(ipagAmountRaw2 * 100)
+  var amountOk2 = dbAmount2 > 0 && ipagAmount2 > 0 && dbAmount2 === ipagAmount2
+  if (mappedStatus === 'paid' && !amountOk2) {
+    console.error(
+      '[ipag-webhook-get] GUARDA DE VALOR: iPag diz pago mas amount difere — db=' +
+        dbAmount2 +
+        ' ipag=' +
+        ipagAmount2 +
+        ' order_id=' +
+        orderId +
+        '. Nada alterado.',
+    )
+    $app
+      .logger()
+      .error(
+        '[ipag-webhook-get] Guarda de valor rejeitou confirmação (amount difere do banco)',
+        'order_id',
+        orderId,
+        'dbAmount',
+        dbAmount2,
+        'ipagAmount',
+        ipagAmount2,
+      )
+    return e.json(403, {
+      error: 'Verificação falhou: valor da transação no iPag difere do registro.',
+      order_id: orderId,
+    })
+  }
 
   var productType = record.getString('product_type')
   var userId = record.getString('user')

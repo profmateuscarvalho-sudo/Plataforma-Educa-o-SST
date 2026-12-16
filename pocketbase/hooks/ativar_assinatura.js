@@ -304,6 +304,34 @@ routerAdd('POST', '/backend/v1/ativar-assinatura', (e) => {
                   attributes.id ||
                   ''
 
+                // GUARDA DE VALOR (segurança, decisão do dono): o valor
+                // cobrado pelo iPag precisa bater com o amount gravado no
+                // banco. Se não bater, não altera nada e registra no log.
+                var dbAmount = Math.round((Number(payment.getFloat('amount')) || 0) * 100)
+                var ipagAmountRaw = 0
+                if (attributes.amount != null) {
+                  ipagAmountRaw = Number(
+                    typeof attributes.amount === 'object'
+                      ? attributes.amount.value || attributes.amount.amount || 0
+                      : attributes.amount,
+                  )
+                } else if (consultData && consultData.amount != null) {
+                  ipagAmountRaw = Number(consultData.amount)
+                }
+                var ipagAmount = Math.round(ipagAmountRaw * 100)
+                var amountOk = dbAmount > 0 && ipagAmount > 0 && dbAmount === ipagAmount
+                if (isPaid && !amountOk) {
+                  console.error(
+                    '[ativar_assinatura] GUARDA DE VALOR: iPag diz pago mas amount difere — db=' +
+                      dbAmount +
+                      ' ipag=' +
+                      ipagAmount +
+                      ' payment=' +
+                      payment.id +
+                      '. Nada alterado.',
+                  )
+                  isPaid = false
+                }
                 if (isPaid) {
                   paymentApproved = true
                   payment.set('status', 'paid')

@@ -121,6 +121,35 @@ routerAdd(
     var previousStatus = paymentRecord.getString('status')
     var updated = false
 
+    // GUARDA DE VALOR (segurança, decisão do dono): o valor cobrado pelo iPag
+    // precisa bater com o amount gravado no banco. Se não bater, não altera
+    // nada e registra no log.
+    var dbAmount = Math.round((Number(paymentRecord.getFloat('amount')) || 0) * 100)
+    var ipagAmountRaw = 0
+    if (attributes.amount != null) {
+      ipagAmountRaw = Number(
+        typeof attributes.amount === 'object'
+          ? attributes.amount.value || attributes.amount.amount || 0
+          : attributes.amount,
+      )
+    } else if (consultData && consultData.amount != null) {
+      ipagAmountRaw = Number(consultData.amount)
+    }
+    var ipagAmount = Math.round(ipagAmountRaw * 100)
+    var amountOk = dbAmount > 0 && ipagAmount > 0 && dbAmount === ipagAmount
+    if (isPaid && !amountOk) {
+      console.error(
+        '[sync-ipag-payment] GUARDA DE VALOR: iPag diz pago mas amount difere — db=' +
+          dbAmount +
+          ' ipag=' +
+          ipagAmount +
+          ' payment=' +
+          orderId +
+          '. Nada alterado.',
+      )
+      isPaid = false
+    }
+
     if (isPaid && previousStatus !== 'paid') {
       paymentRecord.set('status', 'paid')
       if (ipagUuid) {

@@ -167,6 +167,12 @@ export function useHubData() {
   return {
     user,
     tier,
+    // Expostos para o Dashboard reusar os MESMOS dados (sem segunda busca):
+    // cat alimenta os cartões de módulo e as seções; access, as regras de
+    // acesso das seções; mentorships, o Quadro de Avisos.
+    cat,
+    access,
+    mentorships,
     temDescontoMentoria,
     ehMentorOuAdmin,
     carregando: cat.loading || carregandoAula,

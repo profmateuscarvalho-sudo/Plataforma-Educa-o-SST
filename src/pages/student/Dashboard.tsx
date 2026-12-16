@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useIsMentorOrAdmin } from '@/hooks/use-is-mentor-or-admin'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/hooks/use-auth'
 import { useStudentCatalog } from '@/hooks/use-student-catalog'
@@ -62,6 +63,9 @@ export default function StudentDashboard() {
   const [docProjects, setDocProjects] = useState<DocProject[]>([])
   const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([])
   const [featuredMagazine, setFeaturedMagazine] = useState<Magazine | null>(null)
+
+  // Card "Agenda do mentor" só para mentor (e-mail em mentors) ou admin.
+  const guardMentor = useIsMentorOrAdmin()
 
   const currentLang = i18n.language?.startsWith('es') ? 'es' : 'pt-BR'
 
@@ -158,13 +162,21 @@ export default function StudentDashboard() {
       count: 0,
       action: () => navigate('/plataforma/minhas-mentorias'),
     },
-    {
-      title: 'Agenda do mentor',
-      desc: 'Painel de sessões do mentor',
-      icon: Calendar,
-      count: 0,
-      action: () => navigate('/plataforma/agenda-mentor'),
-    },
+    ...(!(
+      guardMentor.loading === false &&
+      guardMentor.user &&
+      (guardMentor.user.isAdmin || guardMentor.user.isMentor)
+    )
+      ? []
+      : [
+          {
+            title: 'Agenda do mentor',
+            desc: 'Painel de sessões do mentor',
+            icon: Calendar,
+            count: 0,
+            action: () => navigate('/plataforma/agenda-mentor'),
+          },
+        ]),
     {
       title: 'Documentários',
       desc: 'Produções audiovisuais',

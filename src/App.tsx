@@ -76,6 +76,7 @@ import AdminSubscriptionPlans from './pages/admin/SubscriptionPlans'
 import AdminAnnouncements from './pages/admin/Announcements'
 import AdminCases from './pages/admin/Cases'
 import AdminEmailLog from './pages/admin/EmailLog'
+import AdminAgentHub from './pages/admin/AgentHub'
 import AdminProfessionalTags from './pages/admin/ProfessionalTags'
 import AdminKnowledgeBase from './pages/admin/KnowledgeBase'
 import DiaDoTst from './pages/DiaDoTst'
@@ -189,6 +190,7 @@ const App = () => (
               <Route path="/admin/email-log" element={<AdminEmailLog />} />
               <Route path="/admin/tags" element={<AdminProfessionalTags />} />
               <Route path="/admin/base-conhecimento" element={<AdminKnowledgeBase />} />
+              <Route path="/admin/agente-ia" element={<AdminAgentHub />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

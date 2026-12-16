@@ -25,20 +25,26 @@ routerAdd(
     const info = e.requestInfo()
     const admin = info && info.auth && info.auth.get('role') === 'admin'
 
+    // GUARDA DE ACESSO (v0.0.4xx): só o próprio mentor (e-mail em mentors)
+    // ou admin pode listar sessões — aluno comum recebe 403.
+    if (!info || !info.auth) {
+      return e.json(401, { ok: false, message: 'Não autenticado.' })
+    }
+
     try {
       // Mentores são identificados pelo e-mail do usuário (mentors.email).
       let mentorRecordIds = []
       if (!admin) {
         const emailMentor = (info.auth.get('email') + '').trim().toLowerCase()
         if (!emailMentor) {
-          return e.json(200, { ok: true, sessoes: [] })
+          return e.json(403, { ok: false, message: 'Acesso restrito ao mentor.' })
         }
-        const mentores = $app.findRecordsByFilter('mentors', 'email ~ {:email}', '', 200, 0, {
+        const mentores = $app.findRecordsByFilter('mentors', 'email = {:email}', '', 200, 0, {
           email: emailMentor,
         })
         for (let i = 0; i < mentores.length; i++) mentorRecordIds.push(mentores[i].get('id') + '')
         if (mentorRecordIds.length === 0) {
-          return e.json(200, { ok: true, sessoes: [] })
+          return e.json(403, { ok: false, message: 'Acesso restrito ao mentor.' })
         }
       }
 

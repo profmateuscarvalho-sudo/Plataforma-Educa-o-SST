@@ -16,6 +16,25 @@ const HIDDEN_PATHS = ['/login', '/register', '/forgot-password', '/ativar', '/su
 export function AgentChatWidget() {
   const { user, loading } = useAuth()
   const location = useLocation()
+  // Interruptor "Agente de IA no Hub" (app_settings.agent_hub_enabled).
+  // DESLIGADO (padrão): nem o botão flutuante nem a janela sst_agent_intro
+  // aparecem — o widget inteiro retorna null. O código do agente é mantido.
+  const [agentHabilitado, setAgentHabilitado] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    fetch('/backend/v1/public/agent-hub-flag', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((d) => {
+        if (vivo) setAgentHabilitado(!!d?.enabled)
+      })
+      .catch(() => {
+        if (vivo) setAgentHabilitado(false)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [])
   const [isOpen, setIsOpen] = useState(false)
   const [isMaximized, setIsMaximized] = useState(false)
   const [messages, setMessages] = useState<ChatMsg[]>([])
@@ -150,6 +169,10 @@ export function AgentChatWidget() {
     setError(null)
     setIsStreaming(false)
   }, [])
+
+  // Interruptor DESLIGADO (ou ainda carregando): oculta TUDO — botão, tooltip
+  // (sst_agent_intro) e janela. Sem apagar o código do agente.
+  if (agentHabilitado !== true) return null
 
   if (loading || !user || user.role === 'admin' || HIDDEN_PATHS.includes(location.pathname))
     return null

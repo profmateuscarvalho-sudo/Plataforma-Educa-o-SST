@@ -20,6 +20,7 @@ import {
   Video,
   Tag,
   Brain,
+  Bot,
   ChevronDown,
   BarChart3,
   Award,
@@ -81,6 +82,7 @@ const sections: MenuSection[] = [
     title: 'Configurações',
     items: [
       { label: 'Base de Conhecimento', icon: Brain, path: '/admin/base-conhecimento' },
+      { label: 'Agente de IA no Hub', icon: Bot, path: '/admin/agente-ia' },
       { label: 'Log de E-mails', icon: ScrollText, path: '/admin/email-log' },
     ],
   },

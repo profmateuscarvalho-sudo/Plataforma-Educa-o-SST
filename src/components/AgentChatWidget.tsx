@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
+import pb from '@/lib/pocketbase/client'
 import { cn } from '@/lib/utils'
 import { Bot, X, Send, Plus, User, Maximize2, Minimize2, Sparkles } from 'lucide-react'
 import { getAgentUsage, loadLatestConversation, sendAgentMessage } from '@/services/agent'
@@ -23,8 +24,7 @@ export function AgentChatWidget() {
 
   useEffect(() => {
     let vivo = true
-    fetch('/backend/v1/public/agent-hub-flag', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : { enabled: false }))
+    pb.send<{ enabled?: boolean }>('/backend/v1/public/agent-hub-flag', { method: 'GET' })
       .then((d) => {
         if (vivo) setAgentHabilitado(!!d?.enabled)
       })

@@ -18,7 +18,7 @@ export async function checarEhMentor(email: string): Promise<boolean> {
   const limpo = (email || '').trim().toLowerCase()
   if (!limpo) return false
   try {
-    const res = await pb.getList('mentors', 1, 1, {
+    const res = await pb.collection('mentors').getList(1, 1, {
       filter: `email = "${limpo.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
     })
     return res.totalItems > 0

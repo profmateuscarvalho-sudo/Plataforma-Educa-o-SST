@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SquareLogo } from './ui/Logos'
+import { RevistaLogo } from './RevistaLogo'
 import { useAuth } from '@/hooks/use-auth'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { InstallBanner, InstallInstructionsDialog, useInstallFlow } from './InstallBanner'
@@ -67,12 +67,13 @@ export default function Layout() {
     <div className="flex flex-col min-h-screen bg-background text-foreground overflow-x-hidden">
       <header className="sticky top-0 z-50 w-full border-b border-border">
         <div className="container mx-auto px-4 h-20 flex items-center justify-between gap-4">
-          {/* Esquerda: Símbolo "E." amarelo (44px), link para a página inicial */}
-          <Link to="/" className="flex items-center shrink-0 group" aria-label="Educação SST">
-            <SquareLogo
-              variant="yellow"
-              className="h-11 w-11 transition-transform group-hover:scale-105"
-            />
+          {/* Esquerda: logo Revista Educação SST (~36px desktop / ~28px celular), link para a home */}
+          <Link
+            to="/"
+            className="flex items-center shrink-0 group"
+            aria-label="Revista Educação SST"
+          >
+            <RevistaLogo className="h-7 min-[1150px]:h-9 transition-transform group-hover:scale-105" />
           </Link>
 
           {/* Centro: menu desktop (>= 1150px / min-[1150px]:flex) */}
@@ -177,9 +178,9 @@ export default function Layout() {
                         to="/"
                         onClick={() => setMobileMenuOpen(false)}
                         className="inline-flex items-center"
-                        aria-label="Educação SST"
+                        aria-label="Revista Educação SST"
                       >
-                        <SquareLogo variant="yellow" className="h-11 w-11" />
+                        <RevistaLogo className="h-7" />
                       </Link>
                     </SheetTitle>
                   </SheetHeader>
@@ -275,9 +276,9 @@ export default function Layout() {
               <Link
                 to="/"
                 className="inline-flex items-center transition-transform hover:scale-105"
-                aria-label="Educação SST"
+                aria-label="Revista Educação SST"
               >
-                <SquareLogo variant="yellow" className="h-11 w-11" />
+                <RevistaLogo className="h-11" />
               </Link>
             </div>
             <p className="text-[#D9D4C8]/80 text-sm leading-relaxed">{t('footer.about')}</p>

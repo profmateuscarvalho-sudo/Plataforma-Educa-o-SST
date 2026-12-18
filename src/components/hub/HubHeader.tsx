@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, Search, User } from 'lucide-react'
-import { SquareLogo, Logo } from '@/components/ui/Logos'
+
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -30,15 +30,28 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
           aria-label="Educação SST+ — Hub de Estudos"
           className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
         >
-          <SquareLogo variant="yellow" className="h-8 w-8" />
-          <span className="hidden items-baseline text-[#1C1B18] sm:inline-flex">
-            <Logo className="text-[#1C1B18]" />
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FBBF2D]"
+          >
             <span
-              aria-hidden="true"
-              className="-ml-[0.05em] -translate-y-[0.45em] text-[1.3em] font-bold leading-none text-[#FDBE2D]"
+              className="flex items-baseline"
+              style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
             >
-              +
+              <span className="text-[21px] leading-none text-white">E</span>
+              <span
+                aria-hidden="true"
+                className="ml-[2px] h-[4.5px] w-[4.5px] rounded-full bg-white"
+              />
             </span>
+          </span>
+          <span
+            className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] text-[#FBBF2D] sm:text-[24px]"
+            style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
+          >
+            EDUCAÇÃO
+            <span aria-hidden="true" className="inline-block w-[0.16em]" />
+            <span className="text-[#05B862]">SST+</span>
           </span>
         </Link>
 

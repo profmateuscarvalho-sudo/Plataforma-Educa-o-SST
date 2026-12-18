@@ -213,6 +213,18 @@ onRecordEnrich((e) => {
 
   var nivel = 1
   if (auth) {
+    // COLUNISTA VOLUNTÁRIO (decisão do dono, Prata como contrapartida): quem
+    // tem columnist=true tem, no MÍNIMO, nível Prata — se já tiver contrato
+    // vigente Ouro, vale o maior. columnist=false (ou removido pelo admin)
+    // volta ao plano real: o nível deriva da flag no request, sem gravar
+    // plan_tier nem contract_end_date (regra existente — só ipag_webhook e
+    // edição manual do admin tocam essas datas).
+    var ehCol = false
+    try {
+      ehCol = auth.getBool('columnist') === true
+    } catch (_) {}
+    if (ehCol) nivel = 2
+
     // Nível pago exige plan_tier Prata/Ouro COM contrato vigente. Uma data
     // vazia (ou expirada) mantém a conta em nível 1 (Free), mesmo que um
     // resíduo antigo do bug do cadastro tenha preenchido plan_tier.

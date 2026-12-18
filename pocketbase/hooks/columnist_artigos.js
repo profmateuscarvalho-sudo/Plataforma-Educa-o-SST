@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// COLUNISTA — ROTAS AUTENTICADAS (Hub Parte 2a, só backend).
+// COLUNISTA — ROTAS AUTENTICADAS (Hub Parte 2a, só backend; Prata).
 //
 // Regra JSVM desta plataforma: declarações top-level (mesmo do PRÓPRIO arquivo)
 // NÃO são visíveis dentro de callbacks (Hook scoping error) — por isso TODA a
@@ -8,18 +8,38 @@
 // Rotas (todas com $apis.requireAuth() como middleware + checagem de papel
 // DENTRO do handler):
 //   GET  /backend/v1/columnista/termo          → termo ativo (texto + versão)
-//   POST /backend/v1/columnista/aceitar-termo  → grava aceite (usuário, versão,
-//                                                data, IP); 400 se não houver
-//                                                termo ativo ou versão != ativa
+//   POST /backend/v1/columnista/aceitar-termo  → grava o aceite (registro em
+//                                                columnist_acceptances) e
+//                                                marca users.columnist=true
+//                                                + columnist_terms_accepted_at
+//                                                (a contrapartida Prata);
+//                                                400 se não houver termo ativo
+//                                                ou versão != ativa
 //   GET  /backend/v1/columnista/artigos        → lista só os artigos do próprio
-//                                                colunista (admin: todos)
+//                                                colunista
 //   POST /backend/v1/columnista/artigos        → cria artigo (status=submitted);
-//                                                403 sem flag columnist ou sem
-//                                                aceite da versão ATIVA
+//                                                403 sem aceite da versão ATIVA
 //   PATCH|POST /backend/v1/columnista/artigos/{id}
-//        → edita SÓ o próprio artigo e SÓ em status submitted|ajustes; whitelist
-//          estrita (title, resumo, content, columnist_observations) — nunca
-//          status, columnist, editorial_comments ou arquivos.
+//        → edita SÓ o próprio artigo e SÓ em draft|rejected; colunista NUNCA
+//          muda status. Whitelist estrita: title, resumo, content,
+//          columnist_observations. Nunca status, columnist, editorial_comments
+//          ou arquivos.
+//   DELETE /backend/v1/columnista/artigos/{id}
+//        → exclui SÓ o próprio artigo, e SÓ em status draft|rejected (nunca
+//          submitted/approved/publicado/em_revisao/ajustes; nunca de outro
+//          usuário).
+//
+// TODAS as rotas exigem users.columnist=true (403 sem a flag — decisão do
+// dono: o colunista é ativado pelo admin, e ACEITAR O TERMO não é exceção).
+// Aceitar o termo liga columnist=true (contrapartida Prata no access_guard),
+// mas SÓ quem JÁ é colunista chega lá. O admin continua podendo ligar/desligar
+// a flag direto no registro (guards abaixo); columnist=false volta o usuário
+// ao plano real — access_guard deriva do nível no request, sem gravar datas.
+//
+// Arquivo anexo: article_word_file (docx) / article_pdf_file (pdf), campos
+// file únicos já existentes em articles (sem maxSelect configurável pelo
+// campo — treated as single). Enviado via multipart/form-data com chave
+// "arquivo"; extensão validada server-side (.docx/.pdf, máx. 30 MB).
 //
 // Segurança: só findRecordsByFilter com filtro de parâmetros {:p} ou string
 // literal de campos conhecidos e limit literal; nenhum dado do request entra
@@ -29,8 +49,9 @@
 // --- Proteção da flag users.columnist (anti auto-promoção) ------------------
 // users.update permite self-update (id = @request.auth.id) e o cadastro é
 // público. Sem esta guarda, qualquer usuário se promoveria a colunista
-// (nível Ouro no access_guard). Não-admin NÃO muda columnist/column_name
-// nem no create nem no update; admin/superuser passa.
+// (nível Prata no access_guard). Não-admin NÃO muda columnist/column_name nem
+// columnist_terms_accepted_at, nem no create nem no update; admin/superuser
+// passa (ativação manual no painel continua valendo).
 onRecordCreateRequest((e) => {
   var isAdminC = false
   try {
@@ -77,6 +98,14 @@ onRecordUpdateRequest((e) => {
   try {
     e.record.set('column_name', origColumnName)
   } catch (_) {}
+  // Colunista não mexe na própria marcação de aceite do termo (data fica
+  // em dia via rota /columnista/aceitar-termo; a versão vigente, no painel).
+  try {
+    var origData = String(
+      $app.findRecordById('users', e.record.id).get('columnist_terms_accepted_at') || '',
+    )
+    e.record.set('columnist_terms_accepted_at', origData)
+  } catch (_) {}
   return e.next()
 }, 'users')
 
@@ -86,6 +115,11 @@ routerAdd(
   '/backend/v1/columnista/termo',
   (e) => {
     if (!e.auth) return e.json(401, { error: 'Login necessário' })
+    var ehCol0 = false
+    try {
+      ehCol0 = e.auth.getBool('columnist') === true
+    } catch (_) {}
+    if (!ehCol0) return e.json(403, { error: 'Acesso restrito a colunistas' })
     try {
       var ativos = $app.findRecordsByFilter('columnist_terms', 'ativo = true', '-created', 1, 0)
       if (!ativos || ativos.length === 0)
@@ -120,6 +154,11 @@ routerAdd(
     if (!uid) return e.json(401, { error: 'Login necessário' })
     var versaoInformada = String(body.versao || '').trim()
     if (!versaoInformada) return e.json(400, { error: 'versão do termo é obrigatória' })
+    var ehCol = false
+    try {
+      ehCol = e.auth.getBool('columnist') === true
+    } catch (_) {}
+    if (!ehCol) return e.json(403, { error: 'Acesso restrito a colunistas' })
 
     function ipDoPedido() {
       var clientIp = ''
@@ -159,6 +198,13 @@ routerAdd(
         })
       }
 
+      var usuario = null
+      try {
+        usuario = $app.findRecordById('users', uid)
+      } catch (_) {
+        return e.json(401, { error: 'Login necessário' })
+      }
+
       // Idempotente: aceite repetido da mesma versão não duplica registro.
       var jaTem = $app.findRecordsByFilter(
         'columnist_acceptances',
@@ -169,6 +215,11 @@ routerAdd(
         { u: uid, v: versaoAtiva },
       )
       if (jaTem && jaTem.length > 0) {
+        // Re-aceite do mesmo termo: garante data em dia e devolve ok.
+        try {
+          usuario.set('columnist_terms_accepted_at', new Date().toISOString())
+          $app.save(usuario)
+        } catch (_) {}
         return e.json(200, { ok: true, versao: versaoAtiva, ja_aceito: true })
       }
 
@@ -179,6 +230,13 @@ routerAdd(
       rec.set('data', new Date().toISOString())
       rec.set('ip', ipDoPedido())
       $app.save(rec)
+
+      // Contrapartida do colunista voluntário: grava quando o termo vigente
+      // foi aceito — com columnist=true, garante o nível Prata no access_guard
+      // (sem tocar plan_tier nem contract_end_date).
+      usuario.set('columnist_terms_accepted_at', new Date().toISOString())
+      $app.save(usuario)
+
       return e.json(200, { ok: true, versao: versaoAtiva })
     } catch (err2) {
       console.error(
@@ -209,9 +267,9 @@ routerAdd(
     try {
       ehColunista = e.auth.getBool('columnist') === true
     } catch (_) {}
-    if (!admin && !ehColunista) {
-      return e.json(403, { error: 'Acesso restrito a colunistas' })
-    }
+    // Decisão do dono: TODAS as rotas do colunista exigem a flag — admin
+    // incluído (o admin usa as telas próprias de artigos).
+    if (!ehColunista) return e.json(403, { error: 'Acesso restrito a colunistas' })
 
     function artigosJsonA(rec) {
       var out = {
@@ -285,9 +343,7 @@ routerAdd(
     try {
       ehColunista = e.auth.getBool('columnist') === true
     } catch (_) {}
-    if (!admin && !ehColunista) {
-      return e.json(403, { error: 'Acesso restrito a colunistas' })
-    }
+    if (!ehColunista) return e.json(403, { error: 'Acesso restrito a colunistas' })
 
     // Whitelist estrita: só estes campos vêm do corpo do request.
     var title = String(body.title || '')
@@ -334,28 +390,51 @@ routerAdd(
     }
 
     try {
-      // Colunista precisa de aceite da versão ATIVA do termo (admin dispensado).
-      if (!admin) {
-        var ativos3 = $app.findRecordsByFilter('columnist_terms', 'ativo = true', '-created', 1, 0)
-        if (!ativos3 || ativos3.length === 0)
-          return e.json(403, { error: 'Nenhum termo ativo — não é possível enviar artigos' })
-        var versaoAtiva = String(ativos3[0].get('versao') || '')
-        var aceites = $app.findRecordsByFilter(
-          'columnist_acceptances',
-          'user = {:u} && versao = {:v}',
-          '',
-          1,
-          0,
-          { u: uid, v: versaoAtiva },
-        )
-        if (!aceites || aceites.length === 0) {
-          return e.json(403, {
-            error:
-              'É necessário aceitar o termo vigente (versão ' +
-              versaoAtiva +
-              ') antes de enviar artigos',
-          })
+      // Colunista precisa de aceite da versão ATIVA do termo — BLOQUEIO REAL:
+      // sem aceite, nada é gravado (nenhum artigo em status intermediário).
+      var ativos3 = $app.findRecordsByFilter('columnist_terms', 'ativo = true', '-created', 1, 0)
+      if (!ativos3 || ativos3.length === 0)
+        return e.json(403, { error: 'Nenhum termo ativo — não é possível enviar artigos' })
+      var versaoAtiva = String(ativos3[0].get('versao') || '')
+      var aceites = $app.findRecordsByFilter(
+        'columnist_acceptances',
+        'user = {:u} && versao = {:v}',
+        '',
+        1,
+        0,
+        { u: uid, v: versaoAtiva },
+      )
+      if (!aceites || aceites.length === 0) {
+        return e.json(403, {
+          error:
+            'É necessário aceitar o termo vigente (versão ' +
+            versaoAtiva +
+            ') antes de enviar artigos',
+        })
+      }
+
+      // Arquivo anexo opcional (.docx/.pdf, máx. 30 MB) — chave "arquivo" no
+      // multipart/form-data; cai no campo file único certo de articles.
+      var temArquivo = false
+      var ehDocx = false
+      try {
+        var forms = e.request.formData()
+        if (forms) {
+          temArquivo = true
+          var nomeArq = String(forms.filename || '')
+          var limpo = nomeArq.toLowerCase()
+          if (limpo.lastIndexOf('.') > -1) limpo = limpo.slice(limpo.lastIndexOf('.') + 1)
+          if (limpo === 'docx') ehDocx = true
+          else if (limpo !== 'pdf') {
+            return e.json(400, { error: 'Formato inválido — envie .docx ou .pdf' })
+          }
+          var mbytes = 30 * 1024 * 1024
+          if (forms.size > mbytes) {
+            return e.json(400, { error: 'Arquivo muito grande — máximo de 30 MB' })
+          }
         }
+      } catch (_) {
+        temArquivo = false
       }
 
       // articles.author é obrigatório (relation → authors): resolve/cria pelo
@@ -405,6 +484,11 @@ routerAdd(
       artigo.set('columnist', uid)
       artigo.set('author', autorId)
       artigo.set('status', 'submitted')
+      if (temArquivo) {
+        var f = e.request.formData()
+        if (ehDocx) artigo.setFromFile('article_word_file', f, f.filename)
+        else artigo.setFromFile('article_pdf_file', f, f.filename)
+      }
       $app.save(artigo)
 
       return e.json(201, { ok: true, artigo: artigosJsonN(artigo) })
@@ -419,68 +503,74 @@ routerAdd(
 )
 
 // --- (5) PATCH|POST /backend/v1/columnista/artigos/{id} ---------------------
-routerAdd(
-  'PATCH',
-  '/backend/v1/columnista/artigos/{id}',
-  (e) => {
-    if (!e.auth) return e.json(401, { error: 'Login necessário' })
-    var uid = String(e.auth.id || '')
-    var artigoId = String(e.request.pathValue('id') || '').trim()
-    if (!artigoId) return e.json(400, { error: 'id do artigo é obrigatório' })
-    var body = {}
-    try {
-      body = e.requestInfo().body || {}
-    } catch (_) {
-      body = {}
-    }
-
-    var admin = false
-    try {
-      admin = String(e.auth.getString('role') || '') === 'admin'
-    } catch (_) {}
-    try {
-      if (e.auth.isSuperuser && e.auth.isSuperuser()) admin = true
-    } catch (_) {}
-
-    function artigosJsonE(rec) {
-      var out = {
-        id: rec.id,
-        title: '',
-        resumo: '',
-        content: '',
-        columnist_observations: '',
-        editorial_comments: '',
-        status: '',
-        created: '',
-        updated: '',
-      }
-      var campos = [
-        'title',
-        'resumo',
-        'content',
-        'columnist_observations',
-        'editorial_comments',
-        'status',
-        'created',
-        'updated',
-      ]
-      for (var k = 0; k < campos.length; k++) {
-        try {
-          out[campos[k]] = String(rec.get(campos[k]) || '')
-        } catch (_) {}
-      }
-      return out
-    }
-
-    try {
-      var artigo = null
+function rotaEditarArtigo() {
+  routerAdd(
+    'PATCH',
+    '/backend/v1/columnista/artigos/{id}',
+    (e) => {
+      if (!e.auth) return e.json(401, { error: 'Login necessário' })
+      var uid = String(e.auth.id || '')
+      var artigoId = String(e.request.pathValue('id') || '').trim()
+      if (!artigoId) return e.json(400, { error: 'id do artigo é obrigatório' })
+      var body = {}
       try {
-        artigo = $app.findRecordById('articles', artigoId)
+        body = e.requestInfo().body || {}
       } catch (_) {
-        return e.json(404, { error: 'Artigo não encontrado' })
+        body = {}
       }
 
-      if (!admin) {
+      var admin = false
+      try {
+        admin = String(e.auth.getString('role') || '') === 'admin'
+      } catch (_) {}
+      try {
+        if (e.auth.isSuperuser && e.auth.isSuperuser()) admin = true
+      } catch (_) {}
+      var ehCol = false
+      try {
+        ehCol = e.auth.getBool('columnist') === true
+      } catch (_) {}
+      // Decisão do dono: TODAS as rotas do colunista exigem a flag.
+      if (!ehCol) return e.json(403, { error: 'Acesso restrito a colunistas' })
+
+      function artigosJsonE(rec) {
+        var out = {
+          id: rec.id,
+          title: '',
+          resumo: '',
+          content: '',
+          columnist_observations: '',
+          editorial_comments: '',
+          status: '',
+          created: '',
+          updated: '',
+        }
+        var campos = [
+          'title',
+          'resumo',
+          'content',
+          'columnist_observations',
+          'editorial_comments',
+          'status',
+          'created',
+          'updated',
+        ]
+        for (var k = 0; k < campos.length; k++) {
+          try {
+            out[campos[k]] = String(rec.get(campos[k]) || '')
+          } catch (_) {}
+        }
+        return out
+      }
+
+      try {
+        var artigo = null
+        try {
+          artigo = $app.findRecordById('articles', artigoId)
+        } catch (_) {
+          return e.json(404, { error: 'Artigo não encontrado' })
+        }
+
         var donoId = ''
         try {
           donoId = String(artigo.get('columnist') || '')
@@ -492,50 +582,119 @@ routerAdd(
         try {
           statusAtual = String(artigo.get('status') || '')
         } catch (_) {}
-        // Só edita em Enviado (submitted) ou Ajustes solicitados (ajustes).
-        if (statusAtual !== 'submitted' && statusAtual !== 'ajustes') {
+        // Só edita em Rascunho (draft) ou Rejeitado (rejected) — nunca em
+        // submitted/approved/publicado/em_revisao/ajustes.
+        if (statusAtual !== 'draft' && statusAtual !== 'rejected') {
           return e.json(403, {
-            error: 'Este artigo não pode mais ser editado neste estado',
+            error: 'Só é possível editar artigos em rascunho ou rejeitados',
             status: statusAtual,
           })
         }
-      }
 
-      // Whitelist estrita — NUNCA status, columnist, editorial_comments/arquivos.
-      var alterou = false
-      if (body.title !== undefined && body.title !== null) {
-        var nt = String(body.title).trim().slice(0, 500)
-        if (!nt) return e.json(400, { error: 'Título não pode ficar vazio' })
-        artigo.set('title', nt)
-        alterou = true
-      }
-      if (body.resumo !== undefined && body.resumo !== null) {
-        artigo.set('resumo', String(body.resumo).trim().slice(0, 2000))
-        alterou = true
-      }
-      if (body.content !== undefined && body.content !== null) {
-        var nc = String(body.content).trim()
-        if (!nc) return e.json(400, { error: 'Texto do artigo não pode ficar vazio' })
-        artigo.set('content', nc)
-        alterou = true
-      }
-      if (body.columnist_observations !== undefined && body.columnist_observations !== null) {
-        artigo.set(
-          'columnist_observations',
-          String(body.columnist_observations).trim().slice(0, 4000),
+        // Whitelist estrita — NUNCA status, columnist, editorial_comments/arquivos.
+        var alterou = false
+        if (body.title !== undefined && body.title !== null) {
+          var nt = String(body.title).trim().slice(0, 500)
+          if (!nt) return e.json(400, { error: 'Título não pode ficar vazio' })
+          artigo.set('title', nt)
+          alterou = true
+        }
+        if (body.resumo !== undefined && body.resumo !== null) {
+          artigo.set('resumo', String(body.resumo).trim().slice(0, 2000))
+          alterou = true
+        }
+        if (body.content !== undefined && body.content !== null) {
+          var nc = String(body.content).trim()
+          if (!nc) return e.json(400, { error: 'Texto do artigo não pode ficar vazio' })
+          artigo.set('content', nc)
+          alterou = true
+        }
+        if (body.columnist_observations !== undefined && body.columnist_observations !== null) {
+          artigo.set(
+            'columnist_observations',
+            String(body.columnist_observations).trim().slice(0, 4000),
+          )
+          alterou = true
+        }
+        if (!alterou) return e.json(400, { error: 'Nada para atualizar' })
+
+        $app.save(artigo)
+        return e.json(200, { ok: true, artigo: artigosJsonE(artigo) })
+      } catch (err5) {
+        console.error(
+          '[columnista/artigos editar] erro: ' + (err5 && err5.message ? err5.message : err5),
         )
-        alterou = true
+        return e.json(500, { error: 'Erro ao atualizar o artigo' })
       }
-      if (!alterou) return e.json(400, { error: 'Nada para atualizar' })
+    },
+    $apis.requireAuth(),
+  )
+}
+rotaEditarArtigo()
 
-      $app.save(artigo)
-      return e.json(200, { ok: true, artigo: artigosJsonE(artigo) })
-    } catch (err5) {
-      console.error(
-        '[columnista/artigos editar] erro: ' + (err5 && err5.message ? err5.message : err5),
-      )
-      return e.json(500, { error: 'Erro ao atualizar o artigo' })
-    }
-  },
-  $apis.requireAuth(),
-)
+// --- (6) DELETE /backend/v1/columnista/artigos/{id} --------------------------
+function rotaExcluirArtigo() {
+  routerAdd(
+    'DELETE',
+    '/backend/v1/columnista/artigos/{id}',
+    (e) => {
+      if (!e.auth) return e.json(401, { error: 'Login necessário' })
+      var uid = String(e.auth.id || '')
+      var artigoId = String(e.request.pathValue('id') || '').trim()
+      if (!artigoId) return e.json(400, { error: 'id do artigo é obrigatório' })
+
+      var admin = false
+      try {
+        admin = String(e.auth.getString('role') || '') === 'admin'
+      } catch (_) {}
+      try {
+        if (e.auth.isSuperuser && e.auth.isSuperuser()) admin = true
+      } catch (_) {}
+      var ehColDel = false
+      try {
+        ehColDel = e.auth.getBool('columnist') === true
+      } catch (_) {}
+      // Decisão do dono: TODAS as rotas do colunista exigem a flag.
+      if (!ehColDel) return e.json(403, { error: 'Acesso restrito a colunistas' })
+
+      try {
+        var artigo = null
+        try {
+          artigo = $app.findRecordById('articles', artigoId)
+        } catch (_) {
+          return e.json(404, { error: 'Artigo não encontrado' })
+        }
+
+        var donoId = ''
+        try {
+          donoId = String(artigo.get('columnist') || '')
+        } catch (_) {}
+        if (donoId !== uid) {
+          return e.json(403, { error: 'Este artigo não é seu' })
+        }
+        var statusDel = ''
+        try {
+          statusDel = String(artigo.get('status') || '')
+        } catch (_) {}
+        // Exclusão só em Rascunho (draft) ou Rejeitado (rejected) — nunca em
+        // submitted/approved/publicado/em_revisao/ajustes.
+        if (statusDel !== 'draft' && statusDel !== 'rejected') {
+          return e.json(403, {
+            error: 'Só é possível excluir artigos em rascunho ou rejeitados',
+            status: statusDel,
+          })
+        }
+
+        $app.delete(artigo)
+        return e.json(200, { ok: true, id: artigoId })
+      } catch (err6) {
+        console.error(
+          '[columnista/artigos excluir] erro: ' + (err6 && err6.message ? err6.message : err6),
+        )
+        return e.json(500, { error: 'Erro ao excluir o artigo' })
+      }
+    },
+    $apis.requireAuth(),
+  )
+}
+rotaExcluirArtigo()

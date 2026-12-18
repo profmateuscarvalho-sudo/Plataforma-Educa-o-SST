@@ -21,10 +21,13 @@ export interface CursoEmAndamento {
 
 export interface MuralItem {
   key: string
-  cor: string // amarelo novidade | verde confirmado | tinta
-  rotulo: string
-  texto: string
+  /** tipo do item no Mural v2 (define ícone/etiqueta/cores) */
+  tipo: 'revista' | 'curso' | 'documentario' | 'mentoria' | 'aula-ao-vivo'
+  titulo: string
+  /** data real do item (ISO) — alimenta o tempo relativo */
+  data: string
   href: string
+  capaUrl?: string
 }
 
 export function useHubData() {
@@ -156,39 +159,41 @@ export function useHubData() {
     return itens.slice(0, 3)
   }, [emAndamento, cat.magazines, cat.simulados])
 
-  // Mural: novidades reais do sistema. Sem dados, o bloco é escondido.
+  // Mural: novidades reais do sistema com data e tipo (v2). Sem dados, o
+  // bloco é escondido. A capa só existe para revista (miniatura no destaque).
   const mural = useMemo<MuralItem[]>(() => {
     const itens: MuralItem[] = []
     if (revista)
       itens.push({
         key: 'revista',
-        cor: 'bg-primary',
-        rotulo: 'Nova edição:',
-        texto: `${revista.title} já está disponível.`,
+        tipo: 'revista',
+        titulo: revista.title,
+        data: (revista as any).created || '',
+        capaUrl: revista.thumbnail ? pb.files.getUrl(revista, revista.thumbnail) : undefined,
         href: `/plataforma/revista/${revista.id}`,
       })
     if (cat.courses.length > 0)
       itens.push({
         key: 'curso',
-        cor: 'bg-primary',
-        rotulo: 'Novo curso:',
-        texto: `${cat.courses[0].title}.`,
+        tipo: 'curso',
+        titulo: cat.courses[0].title,
+        data: (cat.courses[0] as any).created || '',
         href: `/plataforma/curso/${cat.courses[0].id}`,
       })
     if (cat.documentaries.length > 0)
       itens.push({
         key: 'doc',
-        cor: 'bg-muted-foreground/40',
-        rotulo: 'Documentário:',
-        texto: `${cat.documentaries[0].title}.`,
+        tipo: 'documentario',
+        titulo: cat.documentaries[0].title,
+        data: (cat.documentaries[0] as any).created || '',
         href: '/plataforma/documentarios',
       })
     if (mentorships.length > 0)
       itens.push({
         key: 'mentoria',
-        cor: 'bg-success',
-        rotulo: 'Mentoria:',
-        texto: `${mentorships[0].title} — agende sua sessão.`,
+        tipo: 'mentoria',
+        titulo: mentorships[0].title,
+        data: (mentorships[0] as any).created || '',
         href: '/plataforma/minhas-mentorias',
       })
     return itens

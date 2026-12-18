@@ -1,9 +1,11 @@
-// Card "Edição do mês" do topo escuro do Hub: fundo em gradiente amarelo
-// translúcido, capa REAL da edição mais recente grande (250x334, leve rotação
-// e sombra), título em Playfair Display branco, mês/ano e dois botões —
-// "Ler agora →" (amarelo) e "Todas as edições" (contorno claro). Ambos levam
-// à página de revistas já existente; a leitura passa pelo hook central
-// useMagazineReadLink (cadeado + compra avulsa), como nas demais telas.
+// Card "Edição do mês" do topo do Hub (fundo verde v2): vidro translúcido
+// (rgba(255,255,255,0.12), borda branca 0.28, blur 6px), capa REAL da edição
+// mais recente grande (250x334, leve rotação e sombra), etiqueta "EDIÇÃO DO
+// MÊS" em #FBBF2D, título em Playfair Display branco, mês/ano em #E3F3EA e
+// dois botões — "Ler agora →" (amarelo) e "Todas as edições" (contorno
+// rgba(255,255,255,0.5), texto branco). Ambos levam à página de revistas já
+// existente; a leitura passa pelo hook central useMagazineReadLink (cadeado +
+// compra avulsa), como nas demais telas.
 import { Link } from 'react-router-dom'
 import { Newspaper } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
@@ -22,7 +24,7 @@ export function HubEditionOfMonth({ revista }: HubEditionOfMonthProps) {
   return (
     <section
       aria-label="Edição do mês"
-      className="flex h-full flex-col justify-center rounded-[24px] border border-[rgba(251,191,45,0.28)] bg-[linear-gradient(135deg,rgba(251,191,45,0.16),rgba(251,191,45,0.04))] p-6 text-[#F4F1E8] sm:p-8"
+      className="flex h-full flex-col justify-center rounded-[24px] border border-[rgba(255,255,255,0.28)] bg-[rgba(255,255,255,0.12)] p-6 text-[#E3F3EA] backdrop-blur-[6px] sm:p-8"
     >
       <div className="flex items-center gap-6 sm:gap-8">
         <div className="shrink-0">
@@ -40,7 +42,7 @@ export function HubEditionOfMonth({ revista }: HubEditionOfMonthProps) {
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">
-                <Newspaper className="h-10 w-10 text-[#B9C2BB]/60" aria-hidden="true" />
+                <Newspaper className="h-10 w-10 text-[#E3F3EA]/70" aria-hidden="true" />
               </div>
             )}
           </div>
@@ -63,13 +65,13 @@ export function HubEditionOfMonth({ revista }: HubEditionOfMonthProps) {
           <div className="mt-5 flex flex-col items-start gap-2.5">
             <Link
               to="/revistas"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#FBBF2D] px-5 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#F0AF17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#13201A]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#FBBF2D] px-5 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#F0AF17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E5A3C]"
             >
               Ler agora <span aria-hidden="true">→</span>
             </Link>
             <Link
               to="/revistas"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-[rgba(245,241,232,0.28)] bg-transparent px-5 text-sm font-semibold text-[#F4F1E8] transition-colors hover:bg-[rgba(245,241,232,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F1E8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#13201A]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-[rgba(255,255,255,0.5)] bg-transparent px-5 text-sm font-semibold text-white transition-colors hover:bg-[rgba(255,255,255,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E5A3C]"
             >
               Todas as edições
             </Link>

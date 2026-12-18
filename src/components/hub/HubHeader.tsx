@@ -1,7 +1,7 @@
-// Cabeçalho do topo escuro do Hub (v2): logo E. + EDUCAÇÃO (amarelo) SST+
-// (verde) em Anton, busca em pílula translúcida, selo amarelo do plano e
-// avatar com o menu (Meu Perfil / Sair). Vive DENTRO da faixa #13201A —
-// sem fundo/borda próprios.
+// Cabeçalho do topo do Hub (v2, fundo verde): logo E. + EDUCAÇÃO (amarelo)
+// SST+ (verde bem claro #D3FBE4) em Anton, busca em pílula translúcida
+// branca, selo amarelo do plano e avatar com o menu (Meu Perfil / Sair).
+// Vive DENTRO da faixa verde — sem fundo/borda próprios.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, Search, User } from 'lucide-react'
@@ -42,7 +42,7 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
           >
             <span className="text-[#FBBF2D]">EDUCAÇÃO</span>
             <span aria-hidden="true" className="inline-block w-[0.16em]" />
-            <span className="text-[#2BD17E]">SST+</span>
+            <span className="text-[#D3FBE4]">SST+</span>
           </span>
         </Link>
 
@@ -57,7 +57,7 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
         >
           <div className="relative w-[280px] max-w-full">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#B9C2BB]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#E3F3EA]"
               aria-hidden="true"
             />
             <input
@@ -66,7 +66,7 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Buscar curso, revista ou NR"
               placeholder="Buscar curso, revista, NR..."
-              className="h-10 w-full rounded-full border border-[rgba(245,241,232,0.16)] bg-[rgba(245,241,232,0.08)] pl-10 pr-4 text-sm text-[#B9C2BB] placeholder:text-[#B9C2BB]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+              className="h-10 w-full rounded-full border border-[rgba(255,255,255,0.28)] bg-[rgba(255,255,255,0.12)] pl-10 pr-4 text-sm text-[#E3F3EA] placeholder:text-[#E3F3EA]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
             />
           </div>
         </form>
@@ -82,7 +82,7 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
                 aria-label={`Menu do usuário: ${nome}`}
                 className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
               >
-                <Avatar className="h-9 w-9 border border-[rgba(245,241,232,0.16)]">
+                <Avatar className="h-9 w-9 border border-[rgba(255,255,255,0.28)]">
                   {avatarUrl ? (
                     <AvatarImage src={avatarUrl} alt={nome} className="object-cover" />
                   ) : null}

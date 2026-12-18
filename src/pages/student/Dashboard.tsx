@@ -7,7 +7,13 @@ import { HubGreeting } from '@/components/hub/HubGreeting'
 import { HubEditionOfMonth } from '@/components/hub/HubEditionOfMonth'
 import { HubContinueBanner } from '@/components/hub/HubContinueBanner'
 import { HubStudyGrid, type HubStudyItem } from '@/components/hub/HubStudyGrid'
-import { HubDevLinha, HubMural, type HubDevItem } from '@/components/hub/HubDevelopMural'
+import {
+  HubDevLinha,
+  HubMural,
+  type HubDevItem,
+  type HubMuralItem,
+  type HubMuralTipo,
+} from '@/components/hub/HubDevelopMural'
 import { MentorshipList } from '@/components/student/MentorshipList'
 import { ProductCard } from '@/components/student/ProductCard'
 import { MyMagazinesSection } from '@/components/student/MyMagazinesSection'
@@ -173,43 +179,77 @@ export default function StudentDashboard() {
   const contratoExpirado = !!user.contract_end_date && new Date(user.contract_end_date) < new Date()
   const acessoAtivo = user.role === 'admin' || !contratoExpirado
 
-  // Mural = novidades do sistema + comunicados do admin. Sem nada, o bloco
-  // inteiro some.
-  const muralItens = [
+  // Mural v2 = novidades reais com data e tipo. Avisos do admin SEM tipo
+  // (Texto Customizado) não aparecem no Mural. "Aulas ao vivo" entra como
+  // tipo próprio quando há transmissão agendada. Sem nada, o bloco some.
+  const muralItens: HubMuralItem[] = [
     ...hub.mural,
-    ...announcements.map((a) => ({
-      key: `aviso-${a.id}`,
-      cor: 'bg-[#FDBE2D]',
-      rotulo: a.title,
-      texto: '',
-      href: '/plataforma',
-    })),
+    ...announcements
+      .filter((a) => a.type !== 'Texto Customizado' && a.reference_id)
+      .map((a): HubMuralItem => {
+        const tipo: HubMuralTipo =
+          a.type === 'Novo Curso'
+            ? 'curso'
+            : a.type === 'Documentário'
+              ? 'documentario'
+              : a.type === 'Mentoria'
+                ? 'mentoria'
+                : 'aula-ao-vivo'
+        return {
+          key: `aviso-${a.id}`,
+          tipo,
+          titulo: a.title,
+          data: a.created || a.updated || new Date().toISOString(),
+          href: '/plataforma',
+        }
+      }),
   ]
+  if (visibleLives.length > 0) {
+    muralItens.push({
+      key: 'live-destaque',
+      tipo: 'aula-ao-vivo',
+      titulo: visibleLives[0].title,
+      data: visibleLives[0].scheduled_at,
+      href: `/plataforma/live/${visibleLives[0].id}`,
+    })
+  }
+  muralItens.sort((a, b) => (b.data || '').localeCompare(a.data || ''))
 
   return (
     <div className="min-h-[calc(100dvh-64px)] bg-[#F6F3EC] text-[#1C1B18] pb-24 sm:pb-28">
-      {/* TOPO ESCURO do Hub: faixa full-width #13201A com header, saudação e
+      {/* TOPO do Hub: faixa verde em degradê com brilho amarelo — no desktop
+          é uma faixa arredondada (22px) com margem de 16px nas laterais/topo;
+          no celular, full-bleed sem margem. Dentro dela: header, saudação e
           card da edição do mês. O resto da página fica no fundo claro. */}
-      <div className="w-full bg-[#13201A] text-[#F4F1E8]">
-        <div className="mx-auto max-w-[1240px] px-4 pb-8 pt-1 sm:px-8 sm:pb-[56px] sm:pt-0">
-          <HubHeader
-            nome={user.name || 'Aluno'}
-            avatarUrl={avatarUrl}
-            tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
-            onSignOut={() => {
-              signOut()
-              navigate('/login')
-            }}
-          />
-
-          <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
-            <HubGreeting
+      <div className="px-0 pt-0 sm:px-4 sm:pt-4">
+        <div
+          className="text-[#E3F3EA]"
+          style={{
+            background:
+              'radial-gradient(700px 460px at 92% 30%, rgba(253,190,45,0.38), transparent 60%), linear-gradient(120deg, #0E5A3C 0%, #17784F 48%, #3FA36F 100%)',
+            borderRadius: '22px',
+          }}
+        >
+          <div className="mx-auto max-w-[1240px] px-4 pb-7 pt-7 sm:px-8 sm:pb-12">
+            <HubHeader
               nome={user.name || 'Aluno'}
-              plano={tierLabel}
-              validade={user.contract_end_date || null}
-              numeros={hub.numeros}
+              avatarUrl={avatarUrl}
+              tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
+              onSignOut={() => {
+                signOut()
+                navigate('/login')
+              }}
             />
-            <HubEditionOfMonth revista={hub.revista} />
+
+            <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
+              <HubGreeting
+                nome={user.name || 'Aluno'}
+                plano={tierLabel}
+                validade={user.contract_end_date || null}
+                numeros={hub.numeros}
+              />
+              <HubEditionOfMonth revista={hub.revista} />
+            </div>
           </div>
         </div>
       </div>

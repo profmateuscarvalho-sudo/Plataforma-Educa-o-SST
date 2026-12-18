@@ -31,21 +31,6 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
           className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
         >
           <span
-            aria-hidden="true"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FBBF2D]"
-          >
-            <span
-              className="flex items-baseline"
-              style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
-            >
-              <span className="text-[21px] leading-none text-white">E</span>
-              <span
-                aria-hidden="true"
-                className="ml-[2px] h-[4.5px] w-[4.5px] rounded-full bg-white"
-              />
-            </span>
-          </span>
-          <span
             className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] text-[#FBBF2D] sm:text-[24px]"
             style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
           >

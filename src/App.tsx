@@ -82,10 +82,12 @@ import AdminKnowledgeBase from './pages/admin/KnowledgeBase'
 import DiaDoTst from './pages/DiaDoTst'
 import AdminDiaTst from './pages/admin/DiaTst'
 import Convite from './pages/Convite'
+import { MetaPixelTracker } from './components/MetaPixelTracker'
 import PrivacyPolicy from './pages/PrivacyPolicy'
 
 const App = () => (
   <BrowserRouter>
+    <MetaPixelTracker />
     <AuthProvider>
       <SubscriptionPlansProvider>
         <TooltipProvider>

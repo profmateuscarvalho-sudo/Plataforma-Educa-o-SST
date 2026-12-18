@@ -129,7 +129,7 @@ export function SubscriptionCheckoutModal({
   const cardTotal = pricing.yearlyCardTotal
   const pixTotal = pricing.yearlyPixTotal
   const displayName = plan.name
-  const description = 'Assinatura anual — 12x sem juros no cartão ou Pix à vista (-20%)'
+  const description = 'Assinatura anual — 12x sem juros no cartão ou Pix à vista'
 
   const formatCurrency = formatBRL
 
@@ -470,7 +470,9 @@ export function SubscriptionCheckoutModal({
                       <p className="mt-2 text-lg font-bold text-emerald-600">
                         {formatCurrency(pixTotal)} à vista
                       </p>
-                      <p className="text-xs text-slate-400">20% de desconto no Pix</p>
+                      <p className="text-xs text-slate-400">
+                        ou R$ {Math.round(pixTotal)} à vista no Pix
+                      </p>
                     </div>
                   </TabsContent>
 

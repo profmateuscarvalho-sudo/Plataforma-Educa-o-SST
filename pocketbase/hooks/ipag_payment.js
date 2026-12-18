@@ -269,7 +269,7 @@ routerAdd(
       )
       throw new ApiError(
         429,
-        'Limite de tentativas de cartão atingido. Por segurança, o pagamento com cartão está temporariamente indisponível para você. Pague no Pix com 20% de desconto — a liberação é imediata.',
+        'Limite de tentativas de cartão atingido. Por segurança, o pagamento com cartão está temporariamente indisponível para você. Pague no Pix à vista — a liberação é imediata.',
       )
     }
 

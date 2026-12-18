@@ -631,7 +631,6 @@ export default function Index() {
                   style={{ fontFamily: F_INTER, color: SEC_ON_DARK }}
                 >
                   ou R$ {semPrefixo(prataPricing?.yearlyPixTotal ?? valorPix * 365)} à vista no Pix
-                  (20% off)
                 </p>
               )}
 

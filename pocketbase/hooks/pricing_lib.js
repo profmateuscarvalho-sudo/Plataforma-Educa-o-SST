@@ -3,9 +3,11 @@
 // hooks existentes. Frontend e backend precisam dar exatamente o mesmo
 // resultado (aceitação 5).
 //
-// Entrada: valor mensal de referência (campo `price`) + promoção.
+// Entrada: registro do plano (campos PocketBase) ou valor mensal de referência
+// (campo `price`) + promoção.
 //   cartão: parcela = base; total = parcela × 12 (máx. 12x sem juros)
-//   Pix: ceil(total cartão × 0.80), reais inteiros
+//   Pix: `pix_price` do plano quando > 0; senão ceil(total cartão × 0.80),
+//   reais inteiros
 //
 // Conferência obrigatória:
 //   14.90 → cartão 178.80 (12x 14.90), Pix 144
@@ -86,13 +88,26 @@ var pricingLib = (function () {
   }
 
   // Conveniência: calcula direto de um registro de plano (campos PocketBase).
+  // `pix_price` do plano, quando > 0, É o valor do Pix (sobrepõe a regra dos
+  // 20%); com promoção ativa, o Pix usa o valor calculado da promoção.
   function calcularPrecosDePlano(plan) {
-    return calcularPrecos(plan && plan.price, {
+    var pixOverride = 0
+    try {
+      pixOverride = Number(plan && plan.get ? plan.get('pix_price') : plan && plan.pix_price) || 0
+    } catch (_) {}
+    var promo = {
       active: !!(plan && plan.promo_active),
       monthlyPrice: (plan && plan.promo_monthly_price) || 0,
       endsAt: plan && plan.promo_ends_at,
       label: plan && plan.promo_label,
-    })
+    }
+    var out = calcularPrecos(plan && plan.price, promo)
+    if (pixOverride > 0 && !out.promoActive) {
+      out.yearlyPixTotal = Math.ceil(pixOverride * 100) / 100
+      out.monthlyPixEquivalent = round2(out.yearlyPixTotal / 12)
+      out.yearlyPixIsFixed = true
+    }
+    return out
   }
 
   return {

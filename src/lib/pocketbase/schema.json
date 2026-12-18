@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T17:35:27.673Z",
+  "generatedAt": "2026-12-18T18:07:31.950Z",
   "collections": [
     {
       "name": "users",
@@ -2209,6 +2209,12 @@
         {
           "name": "promo_label",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pix_price",
+          "type": "number",
           "required": false,
           "system": false
         }

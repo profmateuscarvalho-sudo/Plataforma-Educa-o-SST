@@ -21,7 +21,8 @@ export interface PlanPricing {
   yearlyCardTotal: number
   /** Valor da parcela mensal no cartão. */
   installment: number
-  /** Total à vista no Pix (inteiro, arredondado para CIMA de 80% do cartão). */
+  /** Total à vista no Pix: `pix_price` do plano quando > 0; senão
+   * arredondado PARA CIMA de 80% do total do cartão. */
   yearlyPixTotal: number
   /** Equivalente mensal no Pix (total Pix ÷ 12, exibição). */
   monthlyPixEquivalent: number
@@ -73,10 +74,13 @@ function isPromoCurrentlyActive(promo: PromoInfo): boolean {
   return true
 }
 
-function compute(baseMonthly: number): Omit<PlanPricing, 'promoActive' | 'withoutPromo'> {
+function compute(
+  baseMonthly: number,
+  pixOverride: number,
+): Omit<PlanPricing, 'promoActive' | 'withoutPromo'> {
   const installment = round2(baseMonthly)
   const yearlyCardTotal = round2(installment * 12)
-  const yearlyPixTotal = Math.ceil(yearlyCardTotal * 0.8)
+  const yearlyPixTotal = pixOverride > 0 ? round2(pixOverride) : Math.ceil(yearlyCardTotal * 0.8)
   const monthlyPixEquivalent = round2(yearlyPixTotal / 12)
   return {
     baseMonthly: round2(baseMonthly),
@@ -96,9 +100,14 @@ export function round2(n: number): number {
  * Calcula todos os valores de um plano a partir do valor mensal de referência
  * (campo `price`) e da promoção (promo_active/promo_monthly_price/promo_ends_at).
  */
-export function calcularPrecosPlanos(referenceMonthly: number, promo?: PromoInfo): PlanPricing {
+export function calcularPrecosPlanos(
+  referenceMonthly: number,
+  promo?: PromoInfo,
+  pixPrice?: number,
+): PlanPricing {
   const base = Math.max(0, referenceMonthly || 0)
-  const normal = compute(base)
+  const pixOverride = Math.max(0, pixPrice || 0)
+  const normal = compute(base, pixOverride)
 
   const active = promo ? isPromoCurrentlyActive(promo) : false
   if (!active) {
@@ -106,7 +115,9 @@ export function calcularPrecosPlanos(referenceMonthly: number, promo?: PromoInfo
   }
 
   const promoBase = Math.max(0, promo!.monthlyPrice || 0)
-  const promoPricing = compute(promoBase)
+  // Com promoção ativa, o Pix acompanha o valor promocional calculado (regra
+  // dos 20%) — o pix_price fixo vale só para o preço normal.
+  const promoPricing = compute(promoBase, 0)
   return {
     ...promoPricing,
     baseMonthly: promoPricing.referenceMonthly,
@@ -129,13 +140,18 @@ export function calcularPrecosDePlano(plan: {
   promo_monthly_price?: number
   promo_ends_at?: string
   promo_label?: string
+  pix_price?: number
 }): PlanPricing {
-  return calcularPrecosPlanos(plan.price || 0, {
-    active: !!plan.promo_active,
-    monthlyPrice: plan.promo_monthly_price || 0,
-    endsAt: plan.promo_ends_at,
-    label: plan.promo_label,
-  })
+  return calcularPrecosPlanos(
+    plan.price || 0,
+    {
+      active: !!plan.promo_active,
+      monthlyPrice: plan.promo_monthly_price || 0,
+      endsAt: plan.promo_ends_at,
+      label: plan.promo_label,
+    },
+    plan.pix_price,
+  )
 }
 
 /**

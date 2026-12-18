@@ -60,7 +60,8 @@ export default function AdminSubscriptionPlans() {
         <div>
           <h2 className="text-3xl font-serif font-bold text-secondary">Planos de Assinatura</h2>
           <p className="text-muted-foreground mt-1">
-            Assinaturas anuais: até 12x sem juros no cartão ou à vista no Pix com 20% de desconto.
+            Assinaturas anuais: até 12x sem juros no cartão ou à vista no Pix (preço configurável
+            por plano).
           </p>
         </div>
         <Button onClick={() => handleOpenForm()}>
@@ -132,7 +133,6 @@ export default function AdminSubscriptionPlans() {
                     </TableCell>
                     <TableCell className="text-sm">
                       {formatBRL(pricing.yearlyPixTotal).replace(/,00$/, '')} à vista
-                      <span className="text-muted-foreground"> (20% off)</span>
                     </TableCell>
                     <TableCell className="text-center">
                       {plan.is_coming_soon ? (

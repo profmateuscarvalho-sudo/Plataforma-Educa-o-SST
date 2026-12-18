@@ -273,7 +273,7 @@ export function HomePlansSection() {
                               <p className="text-sm text-[#7F7869]">assinatura anual</p>
                               <p className="text-sm text-[#1F6B4A] font-medium">
                                 ou {formatBRL(pricing.yearlyPixTotal).replace(/,00$/, '')} à vista
-                                no Pix (20% off)
+                                no Pix
                               </p>
                               {plan.shippingNotice && (
                                 <p className="text-xs text-[#7F7869]">frete incluso</p>

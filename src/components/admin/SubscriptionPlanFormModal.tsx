@@ -35,6 +35,7 @@ export function SubscriptionPlanFormModal({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('') // valor MENSAL de referência
+  const [pixPrice, setPixPrice] = useState('') // Preço fixo no Pix (opcional)
   const [isComingSoon, setIsComingSoon] = useState(false)
   const [features, setFeatures] = useState<string[]>([])
   const [newFeature, setNewFeature] = useState('')
@@ -53,6 +54,11 @@ export function SubscriptionPlanFormModal({
       setName(editingPlan?.name || '')
       setDescription(editingPlan?.description || '')
       setPrice(editingPlan?.price != null ? String(editingPlan.price) : '')
+      setPixPrice(
+        editingPlan?.pix_price != null && editingPlan.pix_price > 0
+          ? String(editingPlan.pix_price)
+          : '',
+      )
       setIsComingSoon(editingPlan?.is_coming_soon ?? false)
       setFeatures(Array.isArray(editingPlan?.features) ? (editingPlan!.features as string[]) : [])
       setNewFeature('')
@@ -69,13 +75,17 @@ export function SubscriptionPlanFormModal({
   const priceNum = parseInputNumber(price) ?? 0
   const preview = useMemo(
     () =>
-      calcularPrecosPlanos(priceNum, {
-        active: promoActive,
-        monthlyPrice: parseInputNumber(promoMonthlyPrice) ?? 0,
-        endsAt: promoEndsAt ? `${promoEndsAt} 23:59:59` : undefined,
-        label: promoLabel,
-      }),
-    [priceNum, promoActive, promoMonthlyPrice, promoEndsAt, promoLabel],
+      calcularPrecosPlanos(
+        priceNum,
+        {
+          active: promoActive,
+          monthlyPrice: parseInputNumber(promoMonthlyPrice) ?? 0,
+          endsAt: promoEndsAt ? `${promoEndsAt} 23:59:59` : undefined,
+          label: promoLabel,
+        },
+        parseInputNumber(pixPrice) ?? 0,
+      ),
+    [priceNum, promoActive, promoMonthlyPrice, promoEndsAt, promoLabel, pixPrice],
   )
 
   const handleAddFeature = () => {
@@ -147,6 +157,8 @@ export function SubscriptionPlanFormModal({
         promo_monthly_price: promoActive ? (parseInputNumber(promoMonthlyPrice) ?? 0) : 0,
         promo_ends_at: promoActive && promoEndsAt ? `${promoEndsAt} 23:59:59.000Z` : '',
         promo_label: promoActive ? promoLabel.trim() : '',
+        // Preço fixo do Pix: vazio/0 = usa a regra dos 20% no servidor.
+        pix_price: parseInputNumber(pixPrice) ?? 0,
       }
 
       if (editingPlan) {
@@ -200,8 +212,8 @@ export function SubscriptionPlanFormModal({
           <div>
             <Label>Valor Mensal de Referência (R$) *</Label>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Todos os planos são anuais: até 12x sem juros no cartão ou à vista no Pix com 20% de
-              desconto. Informe apenas o valor mensal.
+              Todos os planos são anuais: até 12x sem juros no cartão ou à vista no Pix. Informe
+              apenas o valor mensal.
             </p>
             <Input
               type="number"
@@ -213,6 +225,25 @@ export function SubscriptionPlanFormModal({
               className="mt-1"
             />
             {errors.price && <p className="text-xs text-red-500 mt-1">{errors.price}</p>}
+          </div>
+
+          <div>
+            <Label htmlFor="pix-price">Preço no Pix (R$)</Label>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Se preenchido, é o valor cobrado à vista no Pix deste plano. Deixe vazio para usar 20%
+              de desconto.
+            </p>
+            <Input
+              id="pix-price"
+              type="number"
+              step="1"
+              min="0"
+              inputMode="numeric"
+              value={pixPrice}
+              onChange={(e) => setPixPrice(e.target.value)}
+              placeholder="Ex: 149"
+              className="mt-1"
+            />
           </div>
 
           {/* Prévia ao vivo com a mesma função do site e do backend */}
@@ -234,7 +265,7 @@ export function SubscriptionPlanFormModal({
               <span className="font-semibold">{formatBRL(preview.installment)}</span>
             </p>
             <p className="text-sm">
-              Anual no Pix (20% off):{' '}
+              Anual no Pix:{' '}
               <span className="font-semibold">
                 {formatBRL(preview.yearlyPixTotal).replace(/,00$/, '')}
               </span>{' '}

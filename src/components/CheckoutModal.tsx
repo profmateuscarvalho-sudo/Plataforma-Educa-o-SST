@@ -205,7 +205,7 @@ export function CheckoutModal({
       /antifraude|anti-fraude|antifraud|an[áa]lise de seguran/.test(servLower)
     ) {
       return {
-        msg: 'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix com 20% de desconto — a liberação é imediata.',
+        msg: 'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix à vista — a liberação é imediata.',
         origem: 'fraude',
       }
     }
@@ -214,9 +214,7 @@ export function CheckoutModal({
       return {
         msg:
           (serv || 'Limite de tentativas de cartão atingido. ') +
-          (!serv || /pix/i.test(serv)
-            ? ''
-            : ' Pague no Pix com 20% de desconto — a liberação é imediata.'),
+          (!serv || /pix/i.test(serv) ? '' : ' Pague no Pix à vista — a liberação é imediata.'),
         origem: 'limite',
       }
     }
@@ -786,7 +784,7 @@ export function CheckoutModal({
                     }}
                   >
                     <Zap className="w-4 h-4 mr-2" />
-                    Pagar no Pix com 20% OFF
+                    Pagar no Pix à vista
                   </Button>
                 )}
                 <Button

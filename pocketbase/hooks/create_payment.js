@@ -152,7 +152,11 @@ routerAdd(
         var base = Math.max(0, Number(plano.get('price')) || 0)
         var installment = round2Inline(base)
         var yearlyCardTotal = round2Inline(installment * 12)
-        var yearlyPixTotal = Math.ceil(yearlyCardTotal * 0.8)
+        var pixFixo = 0
+        try {
+          pixFixo = Number(plano.get('pix_price')) || 0
+        } catch (_) {}
+        var yearlyPixTotal = pixFixo > 0 ? round2Inline(pixFixo) : Math.ceil(yearlyCardTotal * 0.8)
         var out = {
           baseMonthly: round2Inline(base),
           referenceMonthly: round2Inline(base),
@@ -191,7 +195,9 @@ routerAdd(
           if (promoValid && promoMonthly > 0) {
             var pInstallment = round2Inline(promoMonthly)
             var pCard = round2Inline(pInstallment * 12)
-            var pPix = Math.ceil(pCard * 0.8)
+            // Com promoção ativa, o Pix acompanha o valor promocional calculado
+            // (regra dos 20%) — o pix_price fixo vale só para o preço normal.
+            var pPix = pixFixo > 0 ? round2Inline(pixFixo) : Math.ceil(pCard * 0.8)
             out.baseMonthly = round2Inline(promoMonthly)
             out.installment = pInstallment
             out.yearlyCardTotal = pCard

@@ -393,6 +393,8 @@ export interface SubscriptionPlan extends RecordModel {
   promo_monthly_price?: number
   promo_ends_at?: string
   promo_label?: string
+  /** Preço fixo do Pix (opcional): preenchido, É o valor do Pix do plano. */
+  pix_price?: number
 }
 
 export interface ItineraryStep {

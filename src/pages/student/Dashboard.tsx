@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useHubData, urlArquivo } from '@/components/hub/useHubData'
+import { useHubTheme } from '@/components/hub/useHubTheme'
 import { HubHeader } from '@/components/hub/HubHeader'
+import { HubThemePicker } from '@/components/hub/HubThemePicker'
 import { HubGreeting } from '@/components/hub/HubGreeting'
 import { HubEditionOfMonth } from '@/components/hub/HubEditionOfMonth'
 import { HubContinueBanner } from '@/components/hub/HubContinueBanner'
@@ -36,6 +38,7 @@ export default function StudentDashboard() {
   const { user, loading, signOut } = useAuth()
   const navigate = useNavigate()
   const hub = useHubData()
+  const { tema, temaId, setTema } = useHubTheme()
 
   const [view, setView] = useState<'hub' | 'cursos' | 'revistas' | 'mentorias'>('hub')
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([])
@@ -217,24 +220,24 @@ export default function StudentDashboard() {
 
   return (
     <div className="min-h-[calc(100dvh-64px)] bg-[#F6F3EC] text-[#1C1B18] pb-24 sm:pb-28">
-      {/* TOPO do Hub: faixa verde em degradê com brilho amarelo — no desktop
-          é uma faixa arredondada (22px) com margem de 16px nas laterais/topo;
-          no celular, full-bleed sem margem. Dentro dela: header, saudação e
-          card da edição do mês. O resto da página fica no fundo claro. */}
+      {/* TOPO do Hub: faixa em degradê por TEMA (verde/aurora/escuro) — no
+          desktop é uma faixa arredondada (22px) com margem de 16px nas
+          laterais/topo; no celular, full-bleed sem margem. Dentro dela:
+          header (com seletor de tema), saudação e card da edição do mês.
+          O resto da página fica no fundo claro. */}
       <div className="px-0 pt-0 sm:px-4 sm:pt-4">
         <div
-          className="text-[#E3F3EA]"
-          style={{
-            background:
-              'radial-gradient(700px 460px at 92% 30%, rgba(253,190,45,0.38), transparent 60%), linear-gradient(120deg, #0E5A3C 0%, #17784F 48%, #3FA36F 100%)',
-            borderRadius: '22px',
-          }}
+          className="transition-[background] duration-300 ease-in-out"
+          style={{ background: tema.background, borderRadius: '22px', color: tema.texto }}
         >
           <div className="mx-auto max-w-[1240px] px-4 pb-7 pt-7 sm:px-8 sm:pb-12">
             <HubHeader
               nome={user.name || 'Aluno'}
               avatarUrl={avatarUrl}
               tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
+              tema={tema}
+              temaId={temaId}
+              onSelectTema={setTema}
               onSignOut={() => {
                 signOut()
                 navigate('/login')
@@ -242,13 +245,20 @@ export default function StudentDashboard() {
             />
 
             <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
-              <HubGreeting
-                nome={user.name || 'Aluno'}
-                plano={tierLabel}
-                validade={user.contract_end_date || null}
-                numeros={hub.numeros}
-              />
-              <HubEditionOfMonth revista={hub.revista} />
+              <div className="space-y-5">
+                {/* Seletor de tema no celular: abaixo da saudação */}
+                <div className="md:hidden">
+                  <HubThemePicker temaId={temaId} onSelect={setTema} tema={tema} />
+                </div>
+                <HubGreeting
+                  nome={user.name || 'Aluno'}
+                  plano={tierLabel}
+                  validade={user.contract_end_date || null}
+                  numeros={hub.numeros}
+                  tema={tema}
+                />
+              </div>
+              <HubEditionOfMonth revista={hub.revista} tema={tema} />
             </div>
           </div>
         </div>

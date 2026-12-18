@@ -1,7 +1,7 @@
-// Cabeçalho do topo do Hub (v2, fundo verde): logo E. + EDUCAÇÃO (amarelo)
-// SST+ (verde bem claro #D3FBE4) em Anton, busca em pílula translúcida
-// branca, selo amarelo do plano e avatar com o menu (Meu Perfil / Sair).
-// Vive DENTRO da faixa verde — sem fundo/borda próprios.
+// Cabeçalho do topo do Hub (v2): logo E. + EDUCAÇÃO / SST+ em Anton, seletor
+// de tema (bolinhas) antes da busca, busca em pílula translúcida, selo amarelo
+// do plano e avatar com o menu (Meu Perfil / Sair). Vive DENTRO da faixa do
+// topo — sem fundo/borda próprios; as cores vêm do objeto de tema.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, Search, User } from 'lucide-react'
@@ -15,40 +15,65 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import logoE from '@/assets/logo-e-13cee.png'
+import { HubThemePicker } from '@/components/hub/HubThemePicker'
+import type { HubTheme, HubThemeId } from '@/components/hub/hub-themes'
 
 interface HubHeaderProps {
   nome: string
   avatarUrl?: string
   tierLabel: string
+  tema: HubTheme
+  temaId: HubThemeId
+  onSelectTema: (id: HubThemeId) => void
   onSignOut: () => void
 }
 
-export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderProps) {
+export function HubHeader({
+  nome,
+  avatarUrl,
+  tierLabel,
+  tema,
+  temaId,
+  onSelectTema,
+  onSignOut,
+}: HubHeaderProps) {
   const navigate = useNavigate()
   const [busca, setBusca] = useState('')
 
   return (
     <header>
+      {/* Linha 1 (desktop): logo + seletor de tema + busca + plano/avatar.
+          No celular o seletor fica na linha da saudação (abaixo). */}
       <div className="flex items-center gap-4">
         <Link
           to="/plataforma"
           aria-label="Educação SST+ — Hub de Estudos"
-          className="flex shrink-0 items-center gap-[11px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+          className="flex shrink-0 items-center gap-[11px] rounded-lg focus-visible:outline-none focus-visible:ring-2"
+          style={{ ['--tw-ring-color' as any]: tema.logoPrimario }}
         >
           <img src={logoE} alt="" width={38} height={38} className="h-[38px] w-[38px] shrink-0" />
           <span
-            className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] sm:text-[28px]"
+            className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] transition-colors duration-300 sm:text-[28px]"
             style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
           >
-            <span className="text-[#FBBF2D]">EDUCAÇÃO</span>
+            <span className="transition-colors duration-300" style={{ color: tema.logoPrimario }}>
+              EDUCAÇÃO
+            </span>
             <span aria-hidden="true" className="inline-block w-[0.16em]" />
-            <span className="text-[#D3FBE4]">SST+</span>
+            <span className="transition-colors duration-300" style={{ color: tema.logoSecundario }}>
+              SST+
+            </span>
           </span>
         </Link>
 
+        {/* Seletor de tema: escondido no mobile (aparece abaixo da saudação) */}
+        <div className="ml-auto hidden md:block">
+          <HubThemePicker temaId={temaId} onSelect={onSelectTema} tema={tema} />
+        </div>
+
         <form
           role="search"
-          className="ml-auto hidden min-w-0 md:block"
+          className="ml-auto hidden min-w-0 md:block md:ml-0"
           onSubmit={(e) => {
             e.preventDefault()
             const q = busca.trim()
@@ -57,7 +82,8 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
         >
           <div className="relative w-[280px] max-w-full">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#E3F3EA]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 transition-colors duration-300"
+              style={{ color: tema.texto }}
               aria-hidden="true"
             />
             <input
@@ -66,7 +92,14 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Buscar curso, revista ou NR"
               placeholder="Buscar curso, revista, NR..."
-              className="h-10 w-full rounded-full border border-[rgba(255,255,255,0.28)] bg-[rgba(255,255,255,0.12)] pl-10 pr-4 text-sm text-[#E3F3EA] placeholder:text-[#E3F3EA]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+              className="h-10 w-full rounded-full border pl-10 pr-4 text-sm transition-colors duration-300 placeholder:text-[color:var(--hub-placeholder)] focus-visible:outline-none focus-visible:ring-2"
+              style={{
+                borderColor: tema.vidroBorda,
+                background: tema.vidroFundo,
+                color: tema.texto,
+                ['--tw-ring-color' as any]: tema.anel,
+                ['--hub-placeholder' as any]: tema.placeholder,
+              }}
             />
           </div>
         </form>
@@ -80,9 +113,10 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
               <button
                 type="button"
                 aria-label={`Menu do usuário: ${nome}`}
-                className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+                className="rounded-full focus-visible:outline-none focus-visible:ring-2"
+                style={{ ['--tw-ring-color' as any]: tema.anel }}
               >
-                <Avatar className="h-9 w-9 border border-[rgba(255,255,255,0.28)]">
+                <Avatar className="h-9 w-9 border" style={{ borderColor: tema.vidroBorda }}>
                   {avatarUrl ? (
                     <AvatarImage src={avatarUrl} alt={nome} className="object-cover" />
                   ) : null}
@@ -104,6 +138,9 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
           </DropdownMenu>
         </div>
       </div>
+
+      {/* Linha 2 (mobile): seletor de tema abaixo da saudação é renderizado
+          pelo Dashboard; aqui só o placeholder do input de busca no mobile. */}
     </header>
   )
 }

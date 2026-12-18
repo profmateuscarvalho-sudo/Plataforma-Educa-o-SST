@@ -468,10 +468,7 @@ export function SubscriptionCheckoutModal({
                         Clique em pagar para gerar o QR Code Pix instantaneamente.
                       </p>
                       <p className="mt-2 text-lg font-bold text-emerald-600">
-                        {formatCurrency(pixTotal)} à vista
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        ou R$ {Math.round(pixTotal)} à vista no Pix
+                        {formatCurrency(pixTotal)} à vista no Pix
                       </p>
                     </div>
                   </TabsContent>

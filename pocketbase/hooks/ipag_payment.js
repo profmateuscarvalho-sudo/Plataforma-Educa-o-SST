@@ -710,7 +710,7 @@ routerAdd(
       if (String(rawStatus).toUpperCase().indexOf('F1') !== -1) {
         throw new ApiError(
           402,
-          'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix com 20% de desconto — a liberação é imediata.',
+          'Seu pagamento não foi aprovado na análise de segurança do cartão. Pague no Pix à vista — a liberação é imediata.',
         )
       }
       throw new ApiError(

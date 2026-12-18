@@ -27,10 +27,19 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
       <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
         <Link
           to="/plataforma"
+          aria-label="Educação SST+ — Hub de Estudos"
           className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
         >
           <SquareLogo variant="yellow" className="h-8 w-8" />
-          <Logo className="hidden text-[#1C1B18] sm:block" />
+          <span className="hidden items-baseline text-[#1C1B18] sm:inline-flex">
+            <Logo className="text-[#1C1B18]" />
+            <span
+              aria-hidden="true"
+              className="-ml-[0.05em] -translate-y-[0.45em] text-[1.3em] font-bold leading-none text-[#FDBE2D]"
+            >
+              +
+            </span>
+          </span>
         </Link>
 
         <form

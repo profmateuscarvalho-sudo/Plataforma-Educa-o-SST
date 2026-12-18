@@ -8,11 +8,16 @@ export const getSimulados = async (activeOnly = false) => {
 
 export const getSimulado = async (id: string) => pb.collection('simulados').getOne<Simulado>(id)
 
-export const getSimuladoQuestions = async (simuladoId: string) =>
-  pb.collection('simulado_questions').getFullList<SimuladoQuestion>({
-    filter: `simulado = "${simuladoId}"`,
-    sort: 'created',
-  })
+export const getSimuladoQuestions = async (simuladoId: string) => {
+  // PARTE B: leitura só pelas rotas da Parte A — a coleção simulado_questions
+  // é admin-only (o único consumidor legítimo é o admin QuestionsList).
+  const res = await pb.send<{ items: SimuladoQuestion[] }>(
+    `/backend/v1/simulados/${simuladoId}/questions`,
+    { method: 'GET' },
+  )
+  const items = Array.isArray(res?.items) ? res.items : []
+  return [...items].sort((a, b) => String(a.created).localeCompare(String(b.created)))
+}
 
 export const createSimulado = async (data: FormData) =>
   pb.collection('simulados').create<Simulado>(data)

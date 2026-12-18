@@ -289,6 +289,15 @@ export function HomePlansSection() {
 
                     {/* Lista de Benefícios da coleção */}
                     <div className="space-y-3 mb-8">
+                      {/* Simulados: benefício fixo por plano (regra de acesso da Parte A) */}
+                      <ul className="space-y-2.5 text-xs sm:text-sm text-[#5F5A4F]">
+                        <li className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-[#1F6B4A] shrink-0 mt-0.5" />
+                          <span className="leading-snug">
+                            {isFree ? 'Simulado do mês' : 'Todos os simulados'}
+                          </span>
+                        </li>
+                      </ul>
                       {!isFree && (
                         <p className="text-xs sm:text-sm font-semibold text-[#1C1B18] mb-2">
                           {plan.name === 'Prata'

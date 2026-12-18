@@ -16,13 +16,15 @@ import pb from '@/lib/pocketbase/client'
 import { setMetaTags, stripHtml, cn } from '@/lib/utils'
 import {
   getSimulado,
-  getSimuladoQuestions,
   submitSimuladoCompletion,
   incrementSimuladoAccess,
 } from '@/services/simulados'
+import { getSimuladoQuestionsApi, SimuladoLockedError } from '@/lib/simulado-access'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import type { Simulado, SimuladoQuestion } from '@/types'
+import { Link } from 'react-router-dom'
+import { Lock, GraduationCap } from 'lucide-react'
 
 const injectOGTags = (title: string, desc: string, image: string, url: string) => {
   document.title = title
@@ -53,6 +55,7 @@ export default function SimuladoSession() {
   const [simulado, setSimulado] = useState<Simulado | null>(null)
   const [questions, setQuestions] = useState<SimuladoQuestion[]>([])
   const [loading, setLoading] = useState(true)
+  const [locked, setLocked] = useState(false)
 
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -60,7 +63,7 @@ export default function SimuladoSession() {
 
   useEffect(() => {
     if (!id) return
-    Promise.all([getSimulado(id), getSimuladoQuestions(id)])
+    Promise.all([getSimulado(id), getSimuladoQuestionsApi(id)])
       .then(([s, qs]) => {
         setSimulado(s)
         setQuestions(qs)
@@ -88,7 +91,13 @@ export default function SimuladoSession() {
           window.location.href,
         )
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (error instanceof SimuladoLockedError) {
+          // Bloqueio de plano — tela amigável, nada de erro bruto.
+          setLocked(true)
+          setLoading(false)
+          return
+        }
         toast.error('Erro ao carregar o simulado')
         navigate(backPath)
       })
@@ -126,6 +135,43 @@ export default function SimuladoSession() {
 
   if (loading)
     return <div className="min-h-screen flex items-center justify-center">Carregando...</div>
+  if (locked)
+    return (
+      <div className="min-h-dvh bg-[#FAF8F3] text-[#1C1B18] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-[28px] border border-[#E6E0D2] shadow-[0_16px_36px_rgba(28,27,24,0.06)] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 mx-auto rounded-full bg-[#FDBE2D]/20 flex items-center justify-center">
+            <Lock className="w-8 h-8 text-[#1C1B18]" />
+          </div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#1C1B18]">
+            Este simulado está disponível no Plano Prata
+          </h1>
+          <p className="text-base text-[#5F5A4F] leading-relaxed">
+            Assine o Plano Prata para desbloquear todos os simulados, com gabarito comentado e
+            histórico de desempenho.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+            <Button
+              size="lg"
+              asChild
+              className="h-12 px-8 rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none"
+            >
+              <Link to="/planos" className="inline-flex items-center gap-2">
+                <GraduationCap className="w-4 h-4" />
+                Ver planos
+              </Link>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => navigate(backPath)}
+              className="h-12 px-8 rounded-full font-semibold border-[#E6E0D2] text-[#1C1B18] hover:bg-[#FAF8F3]"
+            >
+              Voltar aos simulados
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
   if (!simulado || questions.length === 0)
     return <div className="p-8 text-center">Nenhuma questão disponível neste simulado.</div>
 

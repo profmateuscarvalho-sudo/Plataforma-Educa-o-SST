@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
-import { SimuladoQuestion, Simulado } from '@/types'
+import { SimuladoQuestion } from '@/types'
+import { getSimuladoQuestionsApi, getSimuladoStatus } from '@/lib/simulado-access'
 
 export interface PublicDailyDose {
   question: SimuladoQuestion
@@ -47,13 +48,18 @@ function extractTheme(question: SimuladoQuestion, simuladoTitle?: string): strin
   return 'SST Geral'
 }
 
+/**
+ * Dose do Dia pública — agora pela rota nova da Parte A: questões do
+ * SIMULADO DO MÊS (GET /backend/v1/simulados/{id}/questions), que é
+ * público. A coleção simulado_questions é admin-only desde a Parte A.
+ */
 export async function getPublicDailyDose(): Promise<PublicDailyDose | null> {
   try {
-    const list = await pb.collection('simulado_questions').getFullList<SimuladoQuestion>({
-      sort: 'id',
-      expand: 'simulado',
-    })
+    const status = await getSimuladoStatus()
+    const monthlyId = status?.monthly_id
+    if (!monthlyId) return null
 
+    const list = await getSimuladoQuestionsApi(monthlyId)
     if (!list || list.length === 0) return null
 
     // Determine deterministic "day seed" in Brasília timezone (UTC-3)
@@ -78,8 +84,7 @@ export async function getPublicDailyDose(): Promise<PublicDailyDose | null> {
     const rawOpts = parseOptions(selected.options)
     const options = rawOpts.slice(0, 4)
 
-    const sim = (selected.expand as any)?.simulado as Simulado | undefined
-    const simuladoTitle = sim?.title || ''
+    const simuladoTitle = status?.monthly_title || ''
     const themeTag = extractTheme(selected, simuladoTitle)
 
     // Fallback explanation if comment field is empty

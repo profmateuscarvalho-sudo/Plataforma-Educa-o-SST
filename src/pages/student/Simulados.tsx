@@ -17,9 +17,11 @@ import { BackToHub } from '@/components/student/BackToHub'
 import pb from '@/lib/pocketbase/client'
 import { cn } from '@/lib/utils'
 import { getSimulados, getUserSimuladoSubmissions } from '@/services/simulados'
+import { useSimuladoStatus } from '@/lib/simulado-access'
 import type { Simulado, SimuladoSubmission } from '@/types'
 import { useAuth } from '@/hooks/use-auth'
 import { useTrackAccess } from '@/hooks/use-track-access'
+import { Lock } from 'lucide-react'
 
 const ph = (q: string, w = 800, h = 500) => `https://img.usecurling.com/p/${w}/${h}?q=${q}`
 
@@ -29,6 +31,9 @@ export default function StudentSimulados() {
   const [simulados, setSimulados] = useState<Simulado[]>([])
   const [submissions, setSubmissions] = useState<SimuladoSubmission[]>([])
   const [loading, setLoading] = useState(true)
+  const { status } = useSimuladoStatus()
+  const isLocked = (simulado: Simulado) => !!status?.is_locked?.[simulado.id]
+  const isMonthly = (simulado: Simulado) => status?.monthly_id === simulado.id
 
   useTrackAccess('Simulados')
 
@@ -161,6 +166,21 @@ export default function StudentSimulados() {
                       className="w-full h-full object-cover transition-transform duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
+                    {isMonthly(simulado) && (
+                      <div className="absolute top-3 left-3">
+                        <Badge className="bg-[#FDBE2D] text-[#1C1B18] border-none rounded-full px-3 py-1 font-bold shadow-sm">
+                          Simulado do mês
+                        </Badge>
+                      </div>
+                    )}
+                    {isLocked(simulado) && (
+                      <div className="absolute inset-0 bg-[#1C1B18]/45 backdrop-blur-[1px] flex items-center justify-center">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white text-[#1C1B18] shadow-sm">
+                          <Lock className="w-3.5 h-3.5" />
+                          Disponível no Plano Prata
+                        </span>
+                      </div>
+                    )}
                     {attempts > 0 ? (
                       <div className="absolute bottom-3 left-3 flex items-center gap-2">
                         <Badge className="bg-[#E3F1E9] text-[#1F6B4A] dark:bg-[#1F6B4A] dark:text-[#E3F1E9] border border-[#1F6B4A]/30 rounded-full px-3 py-1 font-semibold">
@@ -204,22 +224,36 @@ export default function StudentSimulados() {
                   </CardContent>
                   <CardFooter className="p-6 pt-4 border-t border-border">
                     <Button
-                      onClick={() => navigate(`/plataforma/simulados/${simulado.id}`)}
+                      onClick={() =>
+                        isLocked(simulado)
+                          ? navigate('/planos')
+                          : navigate(`/plataforma/simulados/${simulado.id}`)
+                      }
                       className={cn(
                         'w-full min-h-[52px] rounded-full font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                        attempts > 0
-                          ? 'border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-muted'
-                          : 'bg-primary text-primary-foreground hover:bg-primary/90',
+                        isLocked(simulado)
+                          ? 'bg-[#1C1B18] hover:bg-[#1C1B18]/90 text-[#FAF8F3]'
+                          : attempts > 0
+                            ? 'border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-muted'
+                            : 'bg-primary text-primary-foreground hover:bg-primary/90',
                       )}
                     >
-                      {attempts > 0 ? (
+                      {isLocked(simulado) ? (
                         <>
-                          <RotateCcw className="w-4 h-4 mr-2" /> Refazer
+                          <Lock className="w-4 h-4 mr-2" /> Disponível no Plano Prata
                         </>
                       ) : (
-                        <>Iniciar</>
+                        <>
+                          {attempts > 0 ? (
+                            <>
+                              <RotateCcw className="w-4 h-4 mr-2" /> Refazer
+                            </>
+                          ) : (
+                            <>Iniciar</>
+                          )}
+                          <ChevronRight className="w-4 h-4 ml-2" />
+                        </>
                       )}
-                      <ChevronRight className="w-4 h-4 ml-2" />
                     </Button>
                   </CardFooter>
                 </Card>

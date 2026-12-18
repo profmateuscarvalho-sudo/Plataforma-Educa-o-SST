@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { getSimuladoQuestionsApi, getSimuladoStatus } from '@/lib/simulado-access'
 import {
   type DoseDoDia,
   type DoseRespostaResult,
@@ -29,16 +30,24 @@ export async function getDoseDoDia(userId: string): Promise<DoseDoDia> {
   }
 }
 
-/** Returns the full question behind a dose (option text + correct option). */
+/**
+ * Returns the full question behind a dose (option text + correct option).
+ * A coleção simulado_questions é admin-only desde a Parte A: a questão da
+ * dose vem SEMPRE do simulado do mês, via rota /questions (o dose_do_dia.js
+ * sorteia a questão diária dentro dele).
+ */
 export async function getDoseQuestion(questionId: string): Promise<SimuladoQuestion | null> {
   if (!questionId) return null
   try {
-    return await pb.collection('simulado_questions').getOne<SimuladoQuestion>(questionId, {
-      expand: 'simulado',
-    })
+    const status = await getSimuladoStatus()
+    if (!status?.monthly_id) return null
+    const list = await getSimuladoQuestionsApi(status.monthly_id)
+    const found = list.find((q) => q.id === questionId)
+    if (found) return found
   } catch {
-    return null
+    /* fall through */
   }
+  return null
 }
 
 export interface DoseAnswerPayload {
@@ -153,17 +162,13 @@ export async function getProgressoSimulados(userId: string): Promise<SimuladoPro
     /* noop */
   }
 
-  // Per-simulado question counts (for "in progress" detection).
+  // Per-simulado question counts (for "in progress" detection) — via rota
+  // nova da Parte A (coleção simulado_questions é admin-only desde então).
   const questionCounts: Record<string, number> = {}
-  for (const s of simulados) {
-    try {
-      const qs = await pb.collection('simulado_questions').getFullList<SimuladoQuestion>({
-        filter: `simulado="${s.id}"`,
-      })
-      questionCounts[s.id] = qs.length
-    } catch {
-      questionCounts[s.id] = 0
-    }
+  const results = await Promise.allSettled(simulados.map((s) => getSimuladoQuestionsApi(s.id)))
+  for (let i = 0; i < simulados.length; i++) {
+    const r = results[i]
+    questionCounts[simulados[i].id] = r.status === 'fulfilled' ? r.value.length : 0
   }
 
   const items = simulados.map((simulado) => {

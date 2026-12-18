@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClipboardList, ChevronRight, Share2, LayoutDashboard, Sparkles } from 'lucide-react'
+import {
+  ClipboardList,
+  ChevronRight,
+  Share2,
+  LayoutDashboard,
+  Sparkles,
+  Lock,
+  GraduationCap,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getSimulados } from '@/services/simulados'
+import { useSimuladoStatus } from '@/lib/simulado-access'
 import { PageHeader } from '@/components/PageHeader'
 import pb from '@/lib/pocketbase/client'
 import type { Simulado } from '@/types'
@@ -12,6 +21,7 @@ export default function PublicSimulados() {
   const { user } = useAuth()
   const [simulados, setSimulados] = useState<Simulado[]>([])
   const [loading, setLoading] = useState(true)
+  const { status } = useSimuladoStatus()
 
   useEffect(() => {
     getSimulados(true)
@@ -21,6 +31,8 @@ export default function PublicSimulados() {
 
   const firstSimulado = simulados.length > 0 ? simulados[0] : null
   const remainingSimulados = simulados.length > 1 ? simulados.slice(1) : []
+  const isMonthly = (sim: Simulado) => status?.monthly_id === sim.id
+  const isLocked = (sim: Simulado) => !!status?.is_locked?.[sim.id]
 
   const getSimuladoImageUrl = (sim: Simulado) => {
     if (sim.banner) {
@@ -93,9 +105,9 @@ export default function PublicSimulados() {
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   />
                   <div className="absolute top-4 left-4">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#173F33] text-[#FAF8F3] shadow-sm">
-                      <Sparkles className="w-3.5 h-3.5 text-[#FDBE2D]" />
-                      Simulado em Destaque
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FDBE2D] text-[#1C1B18] shadow-sm">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Simulado do mês
                     </span>
                   </div>
                 </div>
@@ -122,7 +134,7 @@ export default function PublicSimulados() {
                         to={`/simulados/${firstSimulado.id}`}
                         className="inline-flex items-center"
                       >
-                        <span>Iniciar simulado</span>
+                        <span>Fazer agora</span>
                         <ChevronRight className="w-4 h-4 ml-1.5" />
                       </Link>
                     </Button>
@@ -169,6 +181,14 @@ export default function PublicSimulados() {
                             Simulado Interativo
                           </span>
                         </div>
+                        {isLocked(simulado) && (
+                          <div className="absolute inset-0 bg-[#1C1B18]/25 backdrop-blur-[1px] flex items-center justify-center">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/95 text-[#1C1B18] shadow-sm border border-[#E4DED1]">
+                              <Lock className="w-3.5 h-3.5" />
+                              Disponível no Plano Prata
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Conteúdo */}
@@ -183,17 +203,32 @@ export default function PublicSimulados() {
                           </p>
                         </div>
 
-                        {/* Rodapé com botão primário Iniciar simulado */}
+                        {/* Rodapé: Fazer agora (liberado) ou CTA Plano Prata (bloqueado) */}
                         <div className="pt-4 border-t border-[#E4DED1] flex items-center gap-2">
-                          <Button
-                            className="flex-1 h-11 rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none"
-                            asChild
-                          >
-                            <Link to={`/simulados/${simulado.id}`}>
-                              Iniciar simulado
-                              <ChevronRight className="w-4 h-4 ml-1" />
-                            </Link>
-                          </Button>
+                          {isLocked(simulado) ? (
+                            <Button
+                              className="flex-1 h-11 rounded-full font-bold bg-[#1C1B18] hover:bg-[#1C1B18]/90 text-[#FAF8F3] shadow-none"
+                              asChild
+                            >
+                              <Link
+                                to="/planos"
+                                className="inline-flex items-center justify-center"
+                              >
+                                <Lock className="w-4 h-4 mr-1" />
+                                Disponível no Plano Prata
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button
+                              className="flex-1 h-11 rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none"
+                              asChild
+                            >
+                              <Link to={`/simulados/${simulado.id}`}>
+                                Iniciar simulado
+                                <ChevronRight className="w-4 h-4 ml-1" />
+                              </Link>
+                            </Button>
+                          )}
                           <Button
                             variant="outline"
                             size="icon"

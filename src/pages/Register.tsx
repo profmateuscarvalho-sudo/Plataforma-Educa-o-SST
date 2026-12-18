@@ -17,6 +17,7 @@ import { SubscriptionPlan } from '@/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SubscriptionCheckoutModal } from '@/components/SubscriptionCheckoutModal'
 import { RegisterErrorBoundary } from '@/components/RegisterErrorBoundary'
+import { trackMeta } from '@/lib/meta-pixel'
 import { useRegisterError } from '@/hooks/use-register-error'
 
 const REGISTER_DRAFT_KEY = 'educacaosst_register_draft'
@@ -200,6 +201,9 @@ function RegisterFormContent() {
     } else {
       // Limpa dados temporários salvos agora que o cadastro foi concluído com sucesso
       clearRegisterDraft()
+
+      // Meta Pixel: CompleteRegistration só quando o cadastro de fato concluiu
+      trackMeta('CompleteRegistration', { content_name: 'Cadastro Plataforma' })
 
       toast({
         title: t('auth.register.successTitle'),

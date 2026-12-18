@@ -38,6 +38,7 @@ import { calcularPrecosDePlano, formatBRL, round2 } from '@/lib/pricing'
 import { tokenizeCardDetailed } from '@/lib/ipag'
 import { detectCardBrand } from '@/lib/card-brand'
 import { formatCpf, sanitizeCpf, validateCpf } from '@/lib/cpf'
+import { trackMeta } from '@/lib/meta-pixel'
 
 export function SubscriptionCheckoutModal({
   isOpen,
@@ -89,6 +90,17 @@ export function SubscriptionCheckoutModal({
         if (paymentRecord.status === 'paid') {
           clearInterval(interval)
           await refreshUser()
+          // Meta Pixel: Purchase no valor REALMENTE pago (do registro do
+          // pedido), com eventID = ID do pedido — dedup com o CAPI do webhook.
+          trackMeta(
+            'Purchase',
+            {
+              value: paymentRecord.amount,
+              currency: 'BRL',
+              content_name: 'Educação SST+ Prata Anual',
+            },
+            paymentRecord.id,
+          )
           setIsSuccess(true)
           toast({
             title: 'Pagamento Pix confirmado!',
@@ -186,6 +198,15 @@ export function SubscriptionCheckoutModal({
       },
     }
 
+    // Meta Pixel: InitiateCheckout com o valor do plano escolhido (não fixo),
+    // ANTES de abrir o pagamento. O frontend não define o amount (o backend
+    // recalcula), então usamos o mesmo cálculo do plano (cartão = total anual).
+    trackMeta('InitiateCheckout', {
+      value: pricing.yearlyCardTotal,
+      currency: 'BRL',
+      content_name: 'Educação SST+ Prata Anual',
+    })
+
     if (paymentMethod === 'card') {
       setStep('tokenizing')
 
@@ -264,6 +285,25 @@ export function SubscriptionCheckoutModal({
         }
       } else {
         if (response.status === 'paid') {
+          // Meta Pixel: Purchase no valor REALMENTE pago, lido do registro do
+          // pedido (a resposta do iPag não traz o amount), com eventID = ID do
+          // pedido — igual ao event_id do CAPI no webhook (dedup no Facebook).
+          let paidValue = pricing.yearlyCardTotal
+          try {
+            const paidRec = await pb.collection('payments').getOne(response.payment_id)
+            if (Number(paidRec?.amount) > 0) paidValue = Number(paidRec.amount)
+          } catch {
+            // Sem o registro, usa o valor calculado do plano (nunca fixo no código)
+          }
+          trackMeta(
+            'Purchase',
+            {
+              value: paidValue,
+              currency: 'BRL',
+              content_name: 'Educação SST+ Prata Anual',
+            },
+            response.payment_id,
+          )
           setIsSuccess(true)
           toast({ title: 'Assinatura ativada com sucesso!' })
           await refreshUser()

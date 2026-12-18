@@ -1829,7 +1829,7 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
               custom_data: {
                 currency: 'BRL',
                 value: capiValue,
-                content_name: 'Educação SST+ Anual',
+                content_name: 'Educação SST+ Prata Anual',
               },
             },
           ],

@@ -227,7 +227,7 @@ export default function StudentDashboard() {
                   <h2 className="font-serif text-[26px] font-bold text-[#1C1B18]">Desenvolver</h2>
                   <div className="mt-1.5 h-px w-full bg-[#E6E0D2]" aria-hidden="true" />
                 </div>
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-[14px] [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
                   {desenvolver.map((item, i) => (
                     <HubDevLinha key={item.title} item={item} indice={i} />
                   ))}

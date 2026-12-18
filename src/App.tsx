@@ -30,6 +30,7 @@ import WorkplaceSubmission from './pages/public/WorkplaceSubmission'
 import PublicSimulados from './pages/public/Simulados'
 import SimuladoSession from './pages/public/SimuladoSession'
 import Planos from './pages/Planos'
+import Assinar from './pages/Assinar'
 
 import AppLayout from './pages/app/AppLayout'
 import AppHome from './pages/app/Home'
@@ -118,6 +119,7 @@ const App = () => (
               <Route path="/simulados" element={<PublicSimulados />} />
               <Route path="/simulados/:id" element={<SimuladoSession />} />
               <Route path="/planos" element={<Planos />} />
+              <Route path="/assinar" element={<Assinar />} />
               <Route path="/documentarios/:id" element={<DocumentaryPitch />} />
               <Route path="/convite" element={<Convite />} />
               <Route path="/politica-de-privacidade" element={<PrivacyPolicy />} />

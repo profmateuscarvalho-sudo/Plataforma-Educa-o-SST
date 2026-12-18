@@ -9,7 +9,14 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 
-const ANTON = { fontFamily: "'Anton', Impact, sans-serif" }
+// Anton só tem peso 400: peso nativo, sem síntese de negrito (letras grudadas)
+// e com letter-spacing levemente positivo.
+const ANTON = {
+  fontFamily: "'Anton', Impact, sans-serif",
+  fontWeight: 400,
+  fontSynthesis: 'none',
+  letterSpacing: '0.015em',
+} as const
 
 const BENEFICIOS = [
   'Todas as edições da Revista Digital',

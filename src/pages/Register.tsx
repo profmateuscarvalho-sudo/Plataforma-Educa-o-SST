@@ -14,6 +14,7 @@ import { PasswordStrengthChecker } from '@/components/PasswordStrengthChecker'
 import { useProfessionalTags } from '@/hooks/use-professional-tags'
 import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
 import { SubscriptionPlan } from '@/types'
+import { calcularPrecosDePlano, formatBRL } from '@/lib/pricing'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SubscriptionCheckoutModal } from '@/components/SubscriptionCheckoutModal'
 import { RegisterErrorBoundary } from '@/components/RegisterErrorBoundary'
@@ -74,6 +75,9 @@ function RegisterFormContent() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const planId = searchParams.get('planId') || undefined
+  // Quando o cadastro vem com planId (usuário já escolheu o plano em /assinar,
+  // /planos etc.), o plano NÃO pode ser trocado: a tela mostra só o resumo dele.
+  const planoFixo = Boolean(planId)
   // Origem do usuário (ex.: /plataforma/revista/xyz): após concluir o cadastro,
   // devolve para a URL de onde veio — mesmo comportamento do Login.
   const redirectTo = searchParams.get('redirect') || undefined
@@ -130,6 +134,24 @@ function RegisterFormContent() {
       }
     }
   }, [planId, plans])
+
+  // Plano exato vindo da URL (resumo fixo no topo do formulário).
+  const planoEscolhido: SubscriptionPlan | undefined = planId
+    ? plans.find((p) => p.id === planId)
+    : undefined
+  const precosPlanoEscolhido = planoEscolhido ? calcularPrecosDePlano(planoEscolhido) : null
+  const resumoPlano = planoEscolhido
+    ? {
+        nome: planoEscolhido.name,
+        parcela: precosPlanoEscolhido ? formatBRL(precosPlanoEscolhido.installment) : '',
+        pix: precosPlanoEscolhido
+          ? Number.isInteger(precosPlanoEscolhido.yearlyPixTotal)
+            ? `R$ ${precosPlanoEscolhido.yearlyPixTotal.toLocaleString('pt-BR')}`
+            : formatBRL(precosPlanoEscolhido.yearlyPixTotal)
+          : '',
+        pago: (precosPlanoEscolhido?.baseMonthly ?? 0) > 0,
+      }
+    : null
 
   const toggleTag = (tag: string) => {
     setTagsError('')
@@ -211,7 +233,15 @@ function RegisterFormContent() {
       })
 
       // Se plano pago foi escolhido, abrir checkout modal diretamente sem passar pelo Free
-      if (selectedPlanTier !== 'free' && chosenPlan) {
+      if (planoFixo && planoEscolhido) {
+        // Plano veio fixo na URL: checkout do plano exato escolhido (Free vai direto ao destino)
+        if ((planoEscolhido.price || 0) > 0) {
+          setCheckoutPlan(planoEscolhido)
+          setCheckoutModalOpen(true)
+        } else {
+          navigate(redirectTo || '/plataforma')
+        }
+      } else if (selectedPlanTier !== 'free' && chosenPlan) {
         setCheckoutPlan(chosenPlan)
         setCheckoutModalOpen(true)
       } else if (effectivePlanId && selectedPlanTier !== 'free') {
@@ -252,135 +282,180 @@ function RegisterFormContent() {
 
         <div className="pt-6">
           <form onSubmit={handleRegister} className="space-y-5">
-            {/* Escolha do Plano */}
+            {/* Escolha do Plano — ou resumo fixo quando o plano já veio na URL */}
             <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-[#1C1B18]">
-                Escolha o seu plano de acesso
-              </Label>
-
-              {plansLoading && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {[1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="p-3.5 rounded-2xl border border-[#E4DED1] bg-white min-h-[92px] flex flex-col justify-between"
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <Skeleton className="h-4 w-16 bg-[#E4DED1]/70" />
+              {planoFixo ? (
+                <>
+                  <Label className="text-xs font-bold uppercase tracking-wider text-[#1C1B18]">
+                    Plano escolhido
+                  </Label>
+                  {resumoPlano ? (
+                    <div className="p-4 rounded-2xl border-2 border-[#173F33] bg-[#FAF8F3] flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-bold text-sm text-[#173F33] flex items-center gap-1.5">
+                          <Award className="w-4 h-4" />
+                          {resumoPlano.nome}
+                        </p>
+                        {resumoPlano.pago ? (
+                          <p className="text-xs text-[#5F5A4F] mt-1">
+                            12x de {resumoPlano.parcela} ou {resumoPlano.pix} à vista no Pix
+                          </p>
+                        ) : (
+                          <p className="text-xs text-[#5F5A4F] mt-1">Acesso essencial, sem custo</p>
+                        )}
                       </div>
-                      <Skeleton className="h-6 w-24 bg-[#E4DED1]/70" />
-                      <Skeleton className="h-3 w-28 bg-[#E4DED1]/70 mt-1" />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {!plansLoading && plansError && (
-                <div className="p-3 rounded-2xl border border-[#E4DED1] bg-[#FAF8F3] text-center space-y-2">
-                  <p className="text-xs text-[#5F5A4F]">
-                    Não foi possível carregar os planos. Tente novamente.
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => refetchPlans()}
-                    className="h-8 text-xs rounded-full border-[#1C1B18]"
-                  >
-                    Tentar novamente
-                  </Button>
-                </div>
-              )}
-
-              {!plansLoading && !plansError && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlanTier('free')}
-                    className={cn(
-                      'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
-                      selectedPlanTier === 'free'
-                        ? 'border-[#1C1B18] ring-2 ring-[#FDBE2D] bg-[#FAF8F3]'
-                        : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
-                    )}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-bold text-sm flex items-center gap-1.5 text-[#1C1B18]">
-                        <Sparkles className="w-4 h-4 text-[#FDBE2D]" />
-                        Free
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#173F33] bg-[#173F33]/10 rounded-full px-2.5 py-1 shrink-0">
+                        Fixo
                       </span>
-                      {selectedPlanTier === 'free' && (
-                        <span className="w-4 h-4 rounded-full bg-[#1C1B18] text-[#FAF8F3] flex items-center justify-center text-xs">
-                          ✓
-                        </span>
-                      )}
                     </div>
-                    <span className="text-lg font-extrabold text-[#1C1B18]">Grátis</span>
-                    <span className="text-[11px] text-[#5F5A4F] mt-1">Acesso essencial</span>
-                  </button>
+                  ) : plansLoading ? (
+                    <Skeleton className="h-[72px] w-full bg-[#E4DED1]/70 rounded-2xl" />
+                  ) : (
+                    <p className="text-xs text-[#5F5A4F]">
+                      Plano indisponível.{' '}
+                      <button
+                        type="button"
+                        onClick={() => refetchPlans()}
+                        className="font-semibold text-[#1C1B18] underline underline-offset-2"
+                      >
+                        Tentar novamente
+                      </button>
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Label className="text-xs font-bold uppercase tracking-wider text-[#1C1B18]">
+                    Escolha o seu plano de acesso
+                  </Label>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlanTier('prata')}
-                    className={cn(
-                      'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
-                      selectedPlanTier === 'prata'
-                        ? 'border-[#173F33] ring-2 ring-[#173F33]/20 bg-[#FAF8F3]'
-                        : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
-                    )}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-bold text-sm flex items-center gap-1.5 text-[#173F33]">
-                        <Award className="w-4 h-4 text-[#173F33]" />
-                        Prata
-                      </span>
-                      {selectedPlanTier === 'prata' && (
-                        <span className="w-4 h-4 rounded-full bg-[#173F33] text-[#F4F1E8] flex items-center justify-center text-xs">
-                          ✓
-                        </span>
-                      )}
+                  {plansLoading && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {[1, 2, 3].map((i) => (
+                        <div
+                          key={i}
+                          className="p-3.5 rounded-2xl border border-[#E4DED1] bg-white min-h-[92px] flex flex-col justify-between"
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <Skeleton className="h-4 w-16 bg-[#E4DED1]/70" />
+                          </div>
+                          <Skeleton className="h-6 w-24 bg-[#E4DED1]/70" />
+                          <Skeleton className="h-3 w-28 bg-[#E4DED1]/70 mt-1" />
+                        </div>
+                      ))}
                     </div>
-                    <span className="text-lg font-extrabold text-[#173F33]">
-                      {prataPlan ? formatPrice(prataPlan.price) : 'Consulte'}
-                      {prataPlan && (
-                        <span className="text-xs font-normal text-[#5F5A4F]">/mês</span>
-                      )}
-                    </span>
-                    <span className="text-[11px] text-[#5F5A4F] mt-1">
-                      Todos os cursos + ao vivo
-                    </span>
-                  </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPlanTier('ouro')}
-                    className={cn(
-                      'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
-                      selectedPlanTier === 'ouro'
-                        ? 'border-[#1C1B18] ring-2 ring-[#FDBE2D] bg-[#FAF8F3]'
-                        : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
-                    )}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-bold text-sm flex items-center gap-1.5 text-[#1C1B18]">
-                        <Crown className="w-4 h-4 text-[#FDBE2D]" />
-                        Ouro
-                      </span>
-                      {selectedPlanTier === 'ouro' && (
-                        <span className="w-4 h-4 rounded-full bg-[#1C1B18] text-[#FDBE2D] flex items-center justify-center text-xs">
-                          ✓
-                        </span>
-                      )}
+                  {!plansLoading && plansError && (
+                    <div className="p-3 rounded-2xl border border-[#E4DED1] bg-[#FAF8F3] text-center space-y-2">
+                      <p className="text-xs text-[#5F5A4F]">
+                        Não foi possível carregar os planos. Tente novamente.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => refetchPlans()}
+                        className="h-8 text-xs rounded-full border-[#1C1B18]"
+                      >
+                        Tentar novamente
+                      </Button>
                     </div>
-                    <span className="text-lg font-extrabold text-[#1C1B18]">
-                      {ouroPlan ? formatPrice(ouroPlan.price) : 'Consulte'}
-                      {ouroPlan && <span className="text-xs font-normal text-[#5F5A4F]">/mês</span>}
-                    </span>
-                    <span className="text-[11px] text-[#5F5A4F] mt-1">
-                      Completo + Revista física
-                    </span>
-                  </button>
-                </div>
+                  )}
+
+                  {!plansLoading && !plansError && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlanTier('free')}
+                        className={cn(
+                          'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
+                          selectedPlanTier === 'free'
+                            ? 'border-[#1C1B18] ring-2 ring-[#FDBE2D] bg-[#FAF8F3]'
+                            : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
+                        )}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="font-bold text-sm flex items-center gap-1.5 text-[#1C1B18]">
+                            <Sparkles className="w-4 h-4 text-[#FDBE2D]" />
+                            Free
+                          </span>
+                          {selectedPlanTier === 'free' && (
+                            <span className="w-4 h-4 rounded-full bg-[#1C1B18] text-[#FAF8F3] flex items-center justify-center text-xs">
+                              ✓
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-lg font-extrabold text-[#1C1B18]">Grátis</span>
+                        <span className="text-[11px] text-[#5F5A4F] mt-1">Acesso essencial</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlanTier('prata')}
+                        className={cn(
+                          'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
+                          selectedPlanTier === 'prata'
+                            ? 'border-[#173F33] ring-2 ring-[#173F33]/20 bg-[#FAF8F3]'
+                            : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
+                        )}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="font-bold text-sm flex items-center gap-1.5 text-[#173F33]">
+                            <Award className="w-4 h-4 text-[#173F33]" />
+                            Prata
+                          </span>
+                          {selectedPlanTier === 'prata' && (
+                            <span className="w-4 h-4 rounded-full bg-[#173F33] text-[#F4F1E8] flex items-center justify-center text-xs">
+                              ✓
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-lg font-extrabold text-[#173F33]">
+                          {prataPlan ? formatPrice(prataPlan.price) : 'Consulte'}
+                          {prataPlan && (
+                            <span className="text-xs font-normal text-[#5F5A4F]">/mês</span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-[#5F5A4F] mt-1">
+                          Todos os cursos + ao vivo
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlanTier('ouro')}
+                        className={cn(
+                          'p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between relative',
+                          selectedPlanTier === 'ouro'
+                            ? 'border-[#1C1B18] ring-2 ring-[#FDBE2D] bg-[#FAF8F3]'
+                            : 'border-[#E4DED1] bg-white hover:border-[#1C1B18]',
+                        )}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="font-bold text-sm flex items-center gap-1.5 text-[#1C1B18]">
+                            <Crown className="w-4 h-4 text-[#FDBE2D]" />
+                            Ouro
+                          </span>
+                          {selectedPlanTier === 'ouro' && (
+                            <span className="w-4 h-4 rounded-full bg-[#1C1B18] text-[#FDBE2D] flex items-center justify-center text-xs">
+                              ✓
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-lg font-extrabold text-[#1C1B18]">
+                          {ouroPlan ? formatPrice(ouroPlan.price) : 'Consulte'}
+                          {ouroPlan && (
+                            <span className="text-xs font-normal text-[#5F5A4F]">/mês</span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-[#5F5A4F] mt-1">
+                          Completo + Revista física
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

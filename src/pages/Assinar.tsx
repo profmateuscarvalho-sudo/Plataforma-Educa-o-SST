@@ -20,7 +20,14 @@ import {
   AssinarStickyCta,
 } from '@/components/assinar/AssinarSections'
 
-const ANTON = { fontFamily: "'Anton', Impact, sans-serif" }
+// Anton só tem peso 400: peso nativo, sem síntese de negrito (letras grudadas)
+// e com letter-spacing levemente positivo.
+const ANTON = {
+  fontFamily: "'Anton', Impact, sans-serif",
+  fontWeight: 400,
+  fontSynthesis: 'none',
+  letterSpacing: '0.015em',
+} as const
 const NOME_PRODUTO = 'Educação SST+ Prata Anual'
 
 /** "R$ 149" quando inteiro; senão formato em reais com centavos. */

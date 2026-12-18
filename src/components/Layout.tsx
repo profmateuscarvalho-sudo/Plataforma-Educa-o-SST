@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import {
   Menu,
@@ -40,6 +40,16 @@ export default function Layout() {
   const { run: runInstall } = useInstallFlow()
   const [installOpen, setInstallOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  // Fluxo /assinar: sem "Criar conta grátis" no cabeçalho da página de venda e
+  // do cadastro que vem dela (com ?planId&redirect=/assinar…), para não competir
+  // com o CTA de assinar. O resto do menu permanece.
+  const searchParams = useSearchParams()[0]
+  const hideFreeSignupButton =
+    location.pathname === '/assinar' ||
+    (location.pathname === '/register' &&
+      Boolean(searchParams.get('planId')) &&
+      (searchParams.get('redirect') || '').includes('/assinar'))
 
   /* Menu geral do site: fundo claro em TODAS as rotas, inclusive "/".
      A Home nova usa topo claro (#FAF8F3), então não há mais estilo escuro.
@@ -155,10 +165,12 @@ export default function Layout() {
               )}
             </div>
 
-            {/* Botão primário visível sempre (desktop e mobile <1150px) */}
-            <Button asChild size="default" className="shadow-none">
-              <Link to="/planos">Criar conta grátis</Link>
-            </Button>
+            {/* Botão primário visível sempre (desktop e mobile <1150px), exceto no fluxo /assinar */}
+            {!hideFreeSignupButton && (
+              <Button asChild size="default" className="shadow-none">
+                <Link to="/planos">Criar conta grátis</Link>
+              </Button>
+            )}
 
             {/* Abaixo de 1150px: botão hambúrguer */}
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>

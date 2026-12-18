@@ -10,11 +10,11 @@ import {
   setNotePublic,
   getSharedNotes,
 } from '@/services/student-notes'
+import { Link } from 'react-router-dom'
 import { StudentNote, MindMapData, User } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { BackToHub } from '@/components/student/BackToHub'
 import { MindMapEditor } from '@/components/student/MindMapEditor'
 import { NewsSidebar } from '@/components/student/NewsSidebar'
 import { RichTextEditor } from '@/components/RichTextEditor'
@@ -29,6 +29,8 @@ import {
   Globe,
   Eye,
   X,
+  ChevronLeft,
+  Search,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
@@ -58,6 +60,7 @@ export default function StudentNotebook() {
   const [sharedNotes, setSharedNotes] = useState<StudentNote[]>([])
   const [viewingShared, setViewingShared] = useState<StudentNote | null>(null)
   const [tab, setTab] = useState('minhas')
+  const [query, setQuery] = useState('')
 
   useTrackAccess('Caderno Virtual')
 
@@ -88,6 +91,17 @@ export default function StudentNotebook() {
   })
 
   const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca)
+  const filteredNotes = notes.filter(notaCasaBusca)
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
 
   useEffect(() => {
     if (selected) {
@@ -175,43 +189,79 @@ export default function StudentNotebook() {
     })
 
   return (
-    <div className="min-h-[calc(100vh-56px)] bg-background text-foreground">
-      <div className="border-b border-border bg-card py-6 px-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-[18px] bg-primary flex items-center justify-center text-primary-foreground shadow-sm">
-              <Notebook className="w-6 h-6" />
+    <div className="min-h-[calc(100vh-56px)] bg-[#F6F3EC] text-foreground">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        {/* Cabeçalho v2: branco com borda #E6E0D2, pílulas e busca */}
+        <header className="border-b border-[#E6E0D2] bg-white px-4 py-3 md:px-6">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-3">
+            {/* Esquerda: pílula "← Hub" + ícone/título/subtítulo */}
+            <div className="flex min-w-0 items-center gap-3">
+              <Link
+                to="/plataforma"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-[#E6E0D2] bg-white px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-[#F6F3EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                Hub
+              </Link>
+              <div
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F0E3BC] bg-[#FDF3D7] text-[#A97F14]"
+              >
+                <Notebook className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate font-serif text-[22px] font-semibold leading-tight text-foreground">
+                  Caderno Virtual
+                </h1>
+                <p className="truncate text-xs text-muted-foreground">
+                  Suas anotações e mapas mentais
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-foreground">
-                Caderno Virtual
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Suas anotações, mapas mentais e comunidade
-              </p>
+
+            {/* Centro: pílula segmentada (aba ativa branca com sombra leve) */}
+            <TabsList className="order-3 w-full justify-center rounded-full bg-[#F1ECE0] p-1 sm:order-none sm:w-auto">
+              <TabsTrigger
+                value="minhas"
+                className="rounded-full px-5 py-1.5 text-sm font-medium text-muted-foreground data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+              >
+                Minhas notas
+              </TabsTrigger>
+              <TabsTrigger
+                value="compartilhadas"
+                className="rounded-full px-5 py-1.5 text-sm font-medium text-muted-foreground data-[state=active]:bg-white data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+              >
+                Compartilhadas
+              </TabsTrigger>
+            </TabsList>
+
+            {/* Direita: busca em pílula + botão amarelo "+ Nova nota" */}
+            <div className="ml-auto flex items-center gap-3">
+              <div className="relative w-full sm:w-[220px] lg:w-[300px]">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Buscar nas notas"
+                  placeholder="Buscar nas notas..."
+                  className="h-10 rounded-full border-[#E6E0D2] bg-white pl-10 pr-4 text-sm"
+                />
+              </div>
+              <Button
+                onClick={handleNewNote}
+                className="h-10 shrink-0 rounded-full bg-[#FBBF2D] px-5 text-sm font-semibold text-[#1C1B18] shadow-sm hover:bg-[#EFAF16] hover:text-[#1C1B18]"
+              >
+                <Plus className="mr-1.5 h-4 w-4" /> Nova nota
+              </Button>
             </div>
           </div>
-          <BackToHub className="border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-muted rounded-full min-h-[44px] px-5" />
-        </div>
-      </div>
+        </header>
 
-      <div className="max-w-[1600px] mx-auto p-4 md:p-6">
-        <Tabs value={tab} onValueChange={setTab} className="w-full">
-          <TabsList className="bg-muted p-1 rounded-full mb-6">
-            <TabsTrigger
-              value="minhas"
-              className="rounded-full px-5 gap-2 data-[state=active]:bg-card data-[state=active]:text-foreground"
-            >
-              <Notebook className="w-4 h-4" /> Minhas Notas
-            </TabsTrigger>
-            <TabsTrigger
-              value="compartilhadas"
-              className="rounded-full px-5 gap-2 data-[state=active]:bg-card data-[state=active]:text-foreground"
-            >
-              <Globe className="w-4 h-4" /> Notas Compartilhadas
-            </TabsTrigger>
-          </TabsList>
-
+        <div className="mx-auto max-w-[1600px] p-4 md:p-6">
           <TabsContent value="minhas">
             <div className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-6">
               <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4">
@@ -228,7 +278,7 @@ export default function StudentNotebook() {
                         Nenhuma nota ainda.
                       </p>
                     ) : (
-                      notes.map((n) => (
+                      filteredNotes.map((n) => (
                         <div
                           key={n.id}
                           className={cn(
@@ -356,13 +406,13 @@ export default function StudentNotebook() {
 
           <TabsContent value="compartilhadas">
             <SharedNotesList
-              notes={sharedNotes}
+              notes={filteredShared}
               currentUserId={user?.id}
               onView={setViewingShared}
             />
           </TabsContent>
-        </Tabs>
-      </div>
+        </div>
+      </Tabs>
 
       {viewingShared && (
         <SharedNoteModal note={viewingShared} onClose={() => setViewingShared(null)} />

@@ -11,13 +11,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
-const menu = [
-  { rotulo: 'Início', href: '/plataforma', ativo: true },
-  { rotulo: 'Estudar', href: '/plataforma#estudar', ativo: false },
-  { rotulo: 'Revistas', href: '/revistas', ativo: false },
-  { rotulo: 'Mentorias', href: '/mentorias', ativo: false },
-]
-
 interface HubHeaderProps {
   nome: string
   avatarUrl?: string
@@ -39,23 +32,6 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
           <SquareLogo variant="yellow" className="h-8 w-8" />
           <Logo className="hidden text-[#1C1B18] sm:block" />
         </Link>
-
-        <nav aria-label="Menu do hub" className="ml-2 hidden items-center gap-1 md:flex">
-          {menu.map((m) => (
-            <Link
-              key={m.rotulo}
-              to={m.href}
-              aria-current={m.ativo ? 'page' : undefined}
-              className={
-                m.ativo
-                  ? 'rounded-full bg-[#1C1B18] px-4 py-1.5 text-sm font-semibold text-[#FAF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]'
-                  : 'rounded-full px-3 py-1.5 text-sm font-semibold text-[#1C1B18] hover:bg-[#E6E0D2]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]'
-              }
-            >
-              {m.rotulo}
-            </Link>
-          ))}
-        </nav>
 
         <form
           role="search"

@@ -1,7 +1,8 @@
-// Saudação do Hub: data por extenso pequena (pt-BR), "Bom dia/Boa tarde/Boa
-// noite, {primeiro nome}." em Playfair grande, linha de validade do plano
-// (contract_end_date com o formatador local do projeto) e até 3 mini-cards
-// com números reais vindos de useHubData — sem dado, o mini-card não existe.
+// Saudação do topo escuro do Hub: data por extenso em maiúsculas pequenas,
+// "Bom dia/Boa tarde/Boa noite, {primeiro nome}." em Playfair Display grande,
+// linha de validade do plano (contract_end_date com o formatador local do
+// projeto) e até 3 PÍLULAS pequenas com números reais vindos de useHubData —
+// sem dado, a pílula não existe.
 import { useMemo } from 'react'
 import { formatLocalDate } from '@/lib/date-utils'
 
@@ -39,7 +40,7 @@ export function HubGreeting({ nome, plano, validade, numeros }: HubGreetingProps
           month: 'long',
           year: 'numeric',
         })
-        .replace(/^\w/, (c) => c.toUpperCase()),
+        .toUpperCase(),
     [agora],
   )
   const saudacao = useMemo(saudacaoAtual, [])
@@ -49,34 +50,33 @@ export function HubGreeting({ nome, plano, validade, numeros }: HubGreetingProps
 
   return (
     <section aria-label="Saudação e resumo do acesso" className="animate-fade-in">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5F5A4F]">
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B9C2BB]">
         {dataExtenso}
       </p>
 
-      <h1 className="mt-1.5 font-serif text-3xl font-bold leading-tight tracking-tight text-[#1C1B18] md:text-[40px]">
+      <h1
+        className="mt-3 text-[32px] font-bold leading-[1.08] tracking-tight text-white sm:text-[42px] md:text-[52px]"
+        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+      >
         {saudacao}, {primeiroNome}.
       </h1>
 
       {validade && (
-        <p className="mt-2 text-sm text-[#5F5A4F]">
+        <p className="mt-2.5 text-[15px] text-[#D5DBD6]">
           Seu acesso {plano} vai até{' '}
-          <strong className="font-semibold text-[#1C1B18]">{formatLocalDate(validade)}</strong>.
+          <strong className="font-semibold text-white">{formatLocalDate(validade)}</strong>.
         </p>
       )}
 
       {numeros.length > 0 && (
-        <ul className="mt-5 flex flex-wrap gap-3" aria-label="Resumo dos seus números">
+        <ul className="mt-6 flex flex-wrap gap-2.5" aria-label="Resumo dos seus números">
           {numeros.map((n) => (
             <li
               key={n.rotulo}
-              className="min-w-[104px] rounded-2xl border border-[#E6E0D2] bg-white px-4 py-3 shadow-[0_2px_8px_rgba(30,28,20,0.04)]"
+              className="inline-flex items-baseline gap-1.5 rounded-full border border-[rgba(245,241,232,0.16)] bg-[rgba(245,241,232,0.08)] px-3.5 py-1.5 text-xs"
             >
-              <span className="block font-serif text-2xl font-bold leading-none text-[#1C1B18]">
-                {n.valor}
-              </span>
-              <span className="mt-1 block text-[11px] font-medium leading-tight text-[#5F5A4F]">
-                {n.rotulo}
-              </span>
+              <span className="text-sm font-bold leading-none text-white">{n.valor}</span>
+              <span className="leading-none text-[#B9C2BB]">{n.rotulo}</span>
             </li>
           ))}
         </ul>

@@ -5,6 +5,7 @@ import { useHubData } from '@/components/hub/useHubData'
 import { HubHeader } from '@/components/hub/HubHeader'
 import { HubGreeting } from '@/components/hub/HubGreeting'
 import { HubHighlights } from '@/components/hub/HubHighlights'
+import { HubEditionOfMonth } from '@/components/hub/HubEditionOfMonth'
 import { HubSections, type HubSection } from '@/components/hub/HubSections'
 import { MentorshipList } from '@/components/student/MentorshipList'
 import { ProductCard } from '@/components/student/ProductCard'
@@ -162,31 +163,36 @@ export default function StudentDashboard() {
 
   return (
     <div className="min-h-[calc(100dvh-64px)] bg-[#FAF8F3] text-[#1C1B18] pb-24 sm:pb-28">
-      <HubHeader
-        nome={user.name || 'Aluno'}
-        avatarUrl={avatarUrl}
-        tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
-        onSignOut={() => {
-          signOut()
-          navigate('/login')
-        }}
-      />
+      {/* TOPO ESCURO do Hub: faixa full-width #13201A com header, saudação e
+          card da edição do mês. O resto da página fica no fundo claro. */}
+      <div className="w-full bg-[#13201A] text-[#F4F1E8]">
+        <div className="mx-auto max-w-[1240px] px-4 pb-8 pt-1 sm:px-8 sm:pb-[56px] sm:pt-0">
+          <HubHeader
+            nome={user.name || 'Aluno'}
+            avatarUrl={avatarUrl}
+            tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
+            onSignOut={() => {
+              signOut()
+              navigate('/login')
+            }}
+          />
 
-      <main className="mx-auto max-w-6xl px-4 py-8 md:py-10">
-        {view === 'hub' ? (
-          <div className="space-y-8">
+          <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.35fr] lg:gap-12">
             <HubGreeting
               nome={user.name || 'Aluno'}
               plano={tierLabel}
               validade={user.contract_end_date || null}
               numeros={hub.numeros}
             />
+            <HubEditionOfMonth revista={hub.revista} />
+          </div>
+        </div>
+      </div>
 
-            <HubHighlights
-              emAndamento={hub.emAndamento}
-              carregandoAula={hub.carregando}
-              revista={hub.revista}
-            />
+      <main className="mx-auto max-w-6xl px-4 py-8 md:py-10">
+        {view === 'hub' ? (
+          <div className="space-y-8">
+            <HubHighlights emAndamento={hub.emAndamento} carregandoAula={hub.carregando} />
 
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
               <div className="space-y-10">

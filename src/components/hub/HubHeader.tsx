@@ -1,3 +1,7 @@
+// Cabeçalho do topo escuro do Hub (v2): logo E. + EDUCAÇÃO (amarelo) SST+
+// (verde) em Anton, busca em pílula translúcida, selo amarelo do plano e
+// avatar com o menu (Meu Perfil / Sair). Vive DENTRO da faixa #13201A —
+// sem fundo/borda próprios.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LogOut, Search, User } from 'lucide-react'
@@ -10,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import logoE from '@/assets/logo-e-13cee.png'
 
 interface HubHeaderProps {
   nome: string
@@ -23,35 +28,36 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
   const [busca, setBusca] = useState('')
 
   return (
-    <header className="border-b border-[#E6E0D2] bg-[#FAF8F3]">
-      <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
+    <header>
+      <div className="flex items-center gap-4">
         <Link
           to="/plataforma"
           aria-label="Educação SST+ — Hub de Estudos"
-          className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+          className="flex shrink-0 items-center gap-[11px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
         >
+          <img src={logoE} alt="" width={38} height={38} className="h-[38px] w-[38px] shrink-0" />
           <span
-            className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] text-[#FBBF2D] sm:text-[24px]"
+            className="whitespace-nowrap text-[20px] leading-none tracking-[0.01em] sm:text-[28px]"
             style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
           >
-            EDUCAÇÃO
+            <span className="text-[#FBBF2D]">EDUCAÇÃO</span>
             <span aria-hidden="true" className="inline-block w-[0.16em]" />
-            <span className="text-[#05B862]">SST+</span>
+            <span className="text-[#2BD17E]">SST+</span>
           </span>
         </Link>
 
         <form
           role="search"
-          className="ml-auto hidden min-w-0 max-w-xs flex-1 sm:block"
+          className="ml-auto hidden min-w-0 md:block"
           onSubmit={(e) => {
             e.preventDefault()
             const q = busca.trim()
             if (q) navigate(`/cursos?q=${encodeURIComponent(q)}`)
           }}
         >
-          <div className="relative">
+          <div className="relative w-[280px] max-w-full">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5F5A4F]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#B9C2BB]"
               aria-hidden="true"
             />
             <input
@@ -60,12 +66,12 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Buscar curso, revista ou NR"
               placeholder="Buscar curso, revista, NR..."
-              className="h-9 w-full rounded-full border border-[#E6E0D2] bg-white pl-10 pr-4 text-sm text-[#1C1B18] placeholder:text-[#5F5A4F]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+              className="h-10 w-full rounded-full border border-[rgba(245,241,232,0.16)] bg-[rgba(245,241,232,0.08)] pl-10 pr-4 text-sm text-[#B9C2BB] placeholder:text-[#B9C2BB]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
             />
           </div>
         </form>
 
-        <div className="ml-auto flex items-center gap-3 sm:ml-0">
+        <div className="ml-auto flex items-center gap-3 md:ml-0">
           <span className="hidden rounded-full bg-[#FDBE2D] px-3 py-1.5 text-xs font-bold text-[#1C1B18] sm:inline-block">
             {tierLabel}
           </span>
@@ -74,13 +80,13 @@ export function HubHeader({ nome, avatarUrl, tierLabel, onSignOut }: HubHeaderPr
               <button
                 type="button"
                 aria-label={`Menu do usuário: ${nome}`}
-                className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+                className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
               >
-                <Avatar className="h-9 w-9 border border-[#E6E0D2]">
+                <Avatar className="h-9 w-9 border border-[rgba(245,241,232,0.16)]">
                   {avatarUrl ? (
                     <AvatarImage src={avatarUrl} alt={nome} className="object-cover" />
                   ) : null}
-                  <AvatarFallback className="bg-[#1C1B18] text-xs font-bold text-[#F4F1E8]">
+                  <AvatarFallback className="bg-[#FDBE2D] text-xs font-bold text-[#1C1B18]">
                     {nome.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>

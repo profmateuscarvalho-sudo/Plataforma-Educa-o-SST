@@ -47,38 +47,44 @@ export default function StudentLayout() {
     navigate('/')
   }
 
+  // No Hub (/plataforma) a página já renderiza o HubHeader próprio — a barra
+  // antiga do layout fica escondida só nessa rota exata.
+  const isHub = location.pathname === '/plataforma'
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <header className="h-16 bg-card sticky top-0 z-40 flex items-center justify-between px-4 md:px-8 border-b border-border shadow-[0_2px_8px_rgba(28,27,24,0.03)]">
-        <Link
-          to="/plataforma"
-          className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
-        >
-          <SquareLogo variant="yellow" className="w-8 h-8" />
-          <Logo className="text-foreground" />
-        </Link>
-        <div className="flex items-center gap-3">
-          {user.avatar ? (
-            <img
-              src={pb.files.getUrl(user, user.avatar)}
-              alt={user.name}
-              className="w-9 h-9 rounded-full object-cover border border-border"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-full bg-primary/20 text-foreground font-bold text-xs flex items-center justify-center border border-border">
-              {user.name?.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="text-muted-foreground hover:text-danger p-2 rounded-full hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            title="Sair"
+      {!isHub && (
+        <header className="h-16 bg-card sticky top-0 z-40 flex items-center justify-between px-4 md:px-8 border-b border-border shadow-[0_2px_8px_rgba(28,27,24,0.03)]">
+          <Link
+            to="/plataforma"
+            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
           >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
-      </header>
+            <SquareLogo variant="yellow" className="w-8 h-8" />
+            <Logo className="text-foreground" />
+          </Link>
+          <div className="flex items-center gap-3">
+            {user.avatar ? (
+              <img
+                src={pb.files.getUrl(user, user.avatar)}
+                alt={user.name}
+                className="w-9 h-9 rounded-full object-cover border border-border"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-primary/20 text-foreground font-bold text-xs flex items-center justify-center border border-border">
+                {user.name?.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="text-muted-foreground hover:text-danger p-2 rounded-full hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title="Sair"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+      )}
       <main className="flex-1 pb-28 sm:pb-32">
         <Outlet />
       </main>

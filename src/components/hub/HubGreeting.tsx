@@ -43,7 +43,9 @@ export function HubGreeting({ nome, plano, validade, numeros }: HubGreetingProps
     [agora],
   )
   const saudacao = useMemo(saudacaoAtual, [])
-  const primeiroNome = (nome || 'Aluno').trim().split(/\s+/)[0] || 'Aluno'
+  // Normaliza a caixa: 'MATEUS' ou 'maria' viram 'Mateus'/'Maria'
+  const bruto = (nome || 'Aluno').trim().split(/\s+/)[0] || 'Aluno'
+  const primeiroNome = bruto.charAt(0).toUpperCase() + bruto.slice(1).toLowerCase()
 
   return (
     <section aria-label="Saudação e resumo do acesso" className="animate-fade-in">

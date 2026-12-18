@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T04:35:22.843Z",
+  "generatedAt": "2026-12-18T04:58:02.554Z",
   "collections": [
     {
       "name": "users",
@@ -1234,6 +1234,36 @@
         },
         {
           "name": "payment_message",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "capi_sent",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fbp",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "fbc",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "client_ip",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "client_user_agent",
           "type": "text",
           "required": false,
           "system": false

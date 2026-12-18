@@ -1763,6 +1763,115 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
   var tDbEnd = Date.now() - tDbStart
   console.log('[ipag-webhook] timing db_updates=' + tDbEnd + 'ms')
 
+  // META CAPI — evento Purchase no servidor, UMA vez por pedido (flag capi_sent).
+  // Só na primeira confirmação (!alreadyPaid). Falha do Facebook só loga e NÃO
+  // interrompe o processamento. CONVENÇÃO JSVM: tudo inline no callback.
+  if (mappedStatus === 'paid' && !alreadyPaid && !record.getBool('capi_sent')) {
+    var capiTried = false
+    try {
+      var capiToken = String(
+        $secrets.get('META_CAPI_TOKEN') || $os.getenv('META_CAPI_TOKEN') || '',
+      ).trim()
+      if (!capiToken) {
+        console.error(
+          '[meta-capi] META_CAPI_TOKEN ausente — Purchase não enviado, order=' + orderId,
+        )
+      } else {
+        capiTried = true
+        var capiUser = null
+        try {
+          capiUser = $app.findRecordById('users', String(userId))
+        } catch (capiUsErr) {
+          capiUser = null
+        }
+        // Normalização antes do SHA-256 (regras da Meta)
+        var capiEmail = capiUser
+          ? String(capiUser.getString('email') || '')
+              .trim()
+              .toLowerCase()
+          : ''
+        var capiPhone = capiUser ? String(capiUser.getString('phone') || '').replace(/\D/g, '') : ''
+        if (capiPhone && (capiPhone.length === 10 || capiPhone.length === 11)) {
+          capiPhone = '55' + capiPhone
+        }
+        var capiName = capiUser
+          ? String(capiUser.getString('name') || '')
+              .trim()
+              .toLowerCase()
+          : ''
+        var capiHash = function (v) {
+          return v ? $security.sha256(String(v)) : ''
+        }
+        var capiUserData = {}
+        if (capiEmail) capiUserData.em = [capiHash(capiEmail)]
+        if (capiPhone) capiUserData.ph = [capiHash(capiPhone)]
+        if (capiName) capiUserData.fn = [capiHash(capiName)]
+        capiUserData.country = [capiHash('br')]
+        capiUserData.external_id = [capiHash(String(userId))]
+        var capiFbp = String(record.getString('fbp') || '')
+        var capiFbc = String(record.getString('fbc') || '')
+        var capiIp = String(record.getString('client_ip') || '')
+        var capiUa = String(record.getString('client_user_agent') || '')
+        if (capiFbp) capiUserData.fbp = capiFbp
+        if (capiFbc) capiUserData.fbc = capiFbc
+        if (capiIp) capiUserData.client_ip_address = capiIp
+        if (capiUa) capiUserData.client_user_agent = capiUa
+        var capiValue = Math.round((Number(record.getFloat('amount')) || 0) * 100) / 100
+        var capiBody = {
+          data: [
+            {
+              event_name: 'Purchase',
+              event_time: Math.floor(Date.now() / 1000),
+              event_id: String(orderId),
+              action_source: 'website',
+              event_source_url: 'https://www.educacaosst.com.br/planos',
+              user_data: capiUserData,
+              custom_data: {
+                currency: 'BRL',
+                value: capiValue,
+                content_name: 'Educação SST+ Anual',
+              },
+            },
+          ],
+        }
+        var capiRes = $http.send({
+          url:
+            'https://graph.facebook.com/v21.0/1700609658388274/events?access_token=' +
+            encodeURIComponent(capiToken),
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(capiBody),
+          timeout: 10,
+        })
+        if (capiRes.statusCode >= 200 && capiRes.statusCode < 300) {
+          console.log('[meta-capi] Purchase enviado order=' + orderId + ' value=' + capiValue)
+        } else {
+          console.error(
+            '[meta-capi] Graph HTTP ' +
+              capiRes.statusCode +
+              ' ao enviar Purchase, order=' +
+              orderId,
+          )
+        }
+      }
+    } catch (capiErr) {
+      console.error(
+        '[meta-capi] falha ao enviar Purchase order=' +
+          orderId +
+          ': ' +
+          (capiErr && capiErr.message ? capiErr.message : capiErr),
+      )
+    }
+    if (capiTried) {
+      try {
+        record.set('capi_sent', true)
+        $app.save(record)
+      } catch (capiFlagErr) {
+        console.error('[meta-capi] falha ao gravar capi_sent: ' + capiFlagErr.message)
+      }
+    }
+  }
+
   // 3. Processamento de Brevo (e-mail e lista de contatos)
   // Executado com timeouts curtos e isolados, sem bloquear o sucesso
   if (emailDataToSend) {

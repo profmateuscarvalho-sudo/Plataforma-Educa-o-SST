@@ -491,6 +491,19 @@ routerAdd(
       if (body.selected_slots) {
         paymentRecord.set('selected_slots', body.selected_slots)
       }
+      // META PIXEL / CAPI — cookies _fbp/_fbc lidos no checkout, IP e user agent
+      // do comprador (usados no match do evento Purchase enviado pelo webhook).
+      if (body.fbp) {
+        paymentRecord.set('fbp', String(body.fbp).substring(0, 300))
+      }
+      if (body.fbc) {
+        paymentRecord.set('fbc', String(body.fbc).substring(0, 300))
+      }
+      paymentRecord.set('client_ip', String(e.realIP() || '').substring(0, 100))
+      paymentRecord.set(
+        'client_user_agent',
+        String(e.request.header.get('User-Agent') || '').substring(0, 500),
+      )
       $app.save(paymentRecord)
       paymentRecordId = paymentRecord.id
     } catch (err) {

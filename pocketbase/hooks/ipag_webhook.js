@@ -1817,6 +1817,19 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
         if (capiIp) capiUserData.client_ip_address = capiIp
         if (capiUa) capiUserData.client_user_agent = capiUa
         var capiValue = Math.round((Number(record.getFloat('amount')) || 0) * 100) / 100
+        var capiContentName = 'Educação SST+ Prata Anual'
+        if (String(productType) === 'magazine' && record.getString('magazine_id')) {
+          try {
+            var capiMag = $app.findRecordById('magazines', record.getString('magazine_id'))
+            var capiMagTitle = String(capiMag.getString('title') || '')
+            var capiMatch = capiMagTitle.match(/n[ºo°.]?\s*(\d+)/i)
+            capiContentName = capiMatch
+              ? 'Revista Nº ' + capiMatch[1]
+              : capiMagTitle || capiContentName
+          } catch (capiMagErr) {
+            capiContentName = 'Revista Educação SST'
+          }
+        }
         var capiBody = {
           data: [
             {
@@ -1829,7 +1842,7 @@ routerAdd('POST', '/backend/v1/ipag-webhook', (e) => {
               custom_data: {
                 currency: 'BRL',
                 value: capiValue,
-                content_name: 'Educação SST+ Prata Anual',
+                content_name: capiContentName,
               },
             },
           ],

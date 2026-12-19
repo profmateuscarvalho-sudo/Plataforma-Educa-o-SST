@@ -47,9 +47,10 @@ export default function Layout() {
   const searchParams = useSearchParams()[0]
   const hideFreeSignupButton =
     location.pathname === '/assinar' ||
-    (location.pathname === '/register' &&
-      Boolean(searchParams.get('planId')) &&
-      (searchParams.get('redirect') || '').includes('/assinar'))
+    ((location.pathname === '/register' || location.pathname === '/login') &&
+      (Boolean(searchParams.get('buyEdition')) ||
+        (Boolean(searchParams.get('planId')) &&
+          (searchParams.get('redirect') || '').includes('/assinar'))))
 
   /* Menu geral do site: fundo claro em TODAS as rotas, inclusive "/".
      A Home nova usa topo claro (#FAF8F3), então não há mais estilo escuro.

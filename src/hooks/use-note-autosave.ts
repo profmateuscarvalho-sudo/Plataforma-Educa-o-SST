@@ -21,14 +21,14 @@ export const autoSaveLabel = (state: AutoSaveState): string | null => {
 }
 
 /**
- * Agenda o salvamento automático: 2s após a última alteração (digitação no
- * título, conteúdo ou mapa mental) chama save(). Uma mudança durante o save
- * reagenda para depois. Devolve [estado, notificarMudança].
+ * Salvamento automático do Caderno: 2s após a última alteração (digitação no
+ * título, conteúdo, mapa mental ou etiquetas) chama save(). Uma mudança durante
+ * o save reagenda para depois. Devolve [estado, notificarMudança, cancelar] —
+ * cancelar descarta um agendamento pendente (ex.: trocar/excluir nota).
  */
 export function useNoteAutoSave(
   save: () => Promise<void>,
-  deps: unknown[],
-): [AutoSaveState, () => void] {
+): [AutoSaveState, () => void, () => void] {
   const [state, setState] = useState<AutoSaveState>({ status: 'idle' })
   const timerRef = useRef<number | null>(null)
   const saveRef = useRef(save)
@@ -66,6 +66,12 @@ export function useNoteAutoSave(
     }, 2000)
   }
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return [state, notifyChange]
+  const cancelChange = () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    seqRef.current++
+    setState({ status: 'idle' })
+  }
+
+  return [state, notifyChange, cancelChange]
 }

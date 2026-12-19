@@ -96,7 +96,7 @@ export function HubHighlights({ emAndamento, carregandoAula }: HubHighlightsProp
             Sua formação em SST começa aqui — escolha um curso e avance no seu ritmo.
           </p>
           <Link
-            to="/plataforma/cursos"
+            to={`/plataforma?view=cursos`}
             className="mt-5 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#FDBE2D] px-5 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#F0AF17] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBE2D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F3A2E]"
           >
             Ver cursos <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -106,7 +106,7 @@ export function HubHighlights({ emAndamento, carregandoAula }: HubHighlightsProp
 
       {emAndamento && (
         <Link
-          to="/plataforma/cursos"
+          to={`/plataforma?view=cursos`}
           className="mt-3 inline-flex items-center gap-1 self-start text-xs font-semibold text-[#F4F1E8]/70 underline-offset-4 hover:text-[#FDBE2D] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBE2D] rounded"
         >
           Ver todos os cursos

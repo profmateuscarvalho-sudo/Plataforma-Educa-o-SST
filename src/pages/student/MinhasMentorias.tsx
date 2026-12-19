@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
 import { CalendarioMentoria } from '@/components/mentorias/CalendarioMentoria'
+import { BackToHub } from '@/components/student/BackToHub'
 import {
   CalendarDays,
   Clock,
@@ -390,6 +391,7 @@ export default function MinhasMentorias() {
     <div className="min-h-[calc(100dvh-64px)] bg-background text-foreground">
       <div className="bg-background border-b border-border py-8 md:py-10">
         <div className="container px-4 max-w-4xl mx-auto">
+          <BackToHub className="mb-4 border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-muted rounded-full min-h-[44px] px-5" />
           <span className="label-overline block mb-1">Área do mentorado</span>
           <h1 className="font-serif text-3xl md:text-4xl font-bold text-foreground tracking-tight">
             Minhas mentorias

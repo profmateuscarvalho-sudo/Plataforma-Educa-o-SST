@@ -38,6 +38,9 @@ export function useHubData() {
   const [mentorships, setMentorships] = useState<Mentorship[]>([])
   const [emAndamento, setEmAndamento] = useState<CursoEmAndamento | null>(null)
   const [carregandoAula, setCarregandoAula] = useState(true)
+  // Marca a primeira conclusão do cálculo do curso em andamento: a partir daí o
+  // Hub nunca mais troca a tela inteira por "Carregando...".
+  const [primeiraAulaCalculada, setPrimeiraAulaCalculada] = useState(false)
 
   const tier = access.activeTier === 'none' ? 'free' : access.activeTier
   const ehMentorOuAdmin = Boolean(
@@ -49,12 +52,15 @@ export function useHubData() {
   // Acesso Prata/Ouro: mesmo bloqueio por contract_end_date já resolvido em access.activeTier.
   const temDescontoMentoria = access.hasMentorshipDiscount()
 
+  // Depende de user?.id (não do objeto user): o SDK renova o objeto e a
+  // referência muda, o que re-disparava a busca — fonte das piscadas.
+  const userId = user?.id
   useEffect(() => {
-    if (!user) return
+    if (!userId) return
     getMentorships()
       .then(setMentorships)
       .catch(() => {})
-  }, [user])
+  }, [userId])
 
   // Último curso em andamento: o mais recente que o aluno pode acessar e que
   // tem aulas — incluindo o 100% concluído, que vira "Revisar curso".
@@ -68,6 +74,7 @@ export function useHubData() {
     if (candidatos.length === 0) {
       setEmAndamento(null)
       setCarregandoAula(false)
+      setPrimeiraAulaCalculada(true)
       return
     }
     ;(async () => {
@@ -128,13 +135,16 @@ export function useHubData() {
         // 100% concluído (o botão vira "Revisar curso").
         setEmAndamento(cursoInacabado || cursoConcluido)
       } finally {
-        if (vivo) setCarregandoAula(false)
+        if (vivo) {
+          setCarregandoAula(false)
+          setPrimeiraAulaCalculada(true)
+        }
       }
     })()
     return () => {
       vivo = false
     }
-  }, [user, cat.loading, cat.courses])
+  }, [user?.id, cat.loading, cat.courses])
 
   // Revista do mês: edição mais recente (is_featured primeiro, depois -created).
   const revista: Magazine | null = useMemo(() => {
@@ -211,6 +221,9 @@ export function useHubData() {
     temDescontoMentoria,
     ehMentorOuAdmin,
     carregando: cat.loading || carregandoAula,
+    // true após a primeira carga concluída — com ele o Dashboard distingue
+    // primeira carga (pode mostrar "Carregando...") de re-visita (não pode).
+    jaCarregou: primeiraAulaCalculada,
     emAndamento,
     revista,
     numeros,

@@ -103,7 +103,7 @@ export function HubContinueBanner({ emAndamento, carregandoAula }: HubContinueBa
               Sua formação em SST começa aqui — escolha um curso e avance no seu ritmo.
             </p>
           </div>
-          <Link to="/plataforma/cursos" className={BOTAO_VERDE + ' mt-3 shrink-0 sm:mt-0'}>
+          <Link to={`/plataforma?view=cursos`} className={BOTAO_VERDE + ' mt-3 shrink-0 sm:mt-0'}>
             Ver cursos <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </>

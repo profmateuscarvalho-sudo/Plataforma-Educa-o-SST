@@ -7,6 +7,7 @@ import { MentorSessaoCard } from '@/components/mentorias/MentorSessaoCard'
 import { useMentorSessoes } from '@/hooks/use-mentor-sessoes'
 import { useIsMentorOrAdmin } from '@/hooks/use-is-mentor-or-admin'
 import { PageHeader } from '@/components/PageHeader'
+import { BackToHub } from '@/components/student/BackToHub'
 
 // ---------------------------------------------------------------------------
 // ÁREA DO MENTOR (rodada 2b — Mentoria Meet).
@@ -37,6 +38,7 @@ export default function MinhaAgendaMentor() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 space-y-6">
+      <BackToHub className="border-[1.5px] border-foreground bg-transparent text-foreground hover:bg-muted rounded-full min-h-[44px] px-5" />
       <div className="flex items-start justify-between gap-2">
         <PageHeader
           title="Minha agenda de mentorias"

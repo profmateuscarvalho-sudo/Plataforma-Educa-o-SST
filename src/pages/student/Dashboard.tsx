@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useHubData, urlArquivo } from '@/components/hub/useHubData'
 import { useHubTheme } from '@/components/hub/useHubTheme'
@@ -52,8 +52,20 @@ export default function StudentDashboard() {
   const [view, setView] = useState<'hub' | 'cursos' | 'revistas' | 'mentorias'>('hub')
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([])
   const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([])
+  const location = useLocation()
 
   useTrackAccess('Hub', [view])
+
+  // "Ver cursos" chega como /plataforma?view=cursos (ou /plataforma/cursos no
+  // formato antigo) — abre já na lista de cursos do Hub.
+  const search = new URLSearchParams(location.search)
+  const viewParam = search.get('view')
+  useEffect(() => {
+    if (location.pathname === '/plataforma/cursos' || viewParam === 'cursos') {
+      setView('cursos')
+      navigate('/plataforma', { replace: true })
+    }
+  }, [location.pathname, viewParam, navigate])
 
   useEffect(() => {
     if (!loading && !user) {
@@ -61,15 +73,18 @@ export default function StudentDashboard() {
     }
   }, [loading, user, navigate])
 
+  // Depende de user?.id (não do objeto user): o objeto muda de referência a
+  // cada refresh do SDK e isso re-disparava a busca — fonte das piscadas.
+  const userId = user?.id
   useEffect(() => {
-    if (!user) return
+    if (!userId) return
     getLiveSessions()
       .then(setLiveSessions)
       .catch(() => {})
     getAnnouncements()
       .then(setAnnouncements)
       .catch(() => {})
-  }, [user])
+  }, [userId])
 
   const isLiveVisible = (l: LiveSession) => {
     if (l.status === 'live') return true
@@ -185,7 +200,10 @@ export default function StudentDashboard() {
     [hub.temDescontoMentoria, hub.ehMentorOuAdmin],
   )
 
-  if (loading || !user || hub.carregando) {
+  // Só a PRIMEIRA carga mostra a tela cheia de "Carregando..." — nas vindas de
+  // volta ao Hub o conteúdo vem do cache e o que falta atualiza por baixo.
+  const primeiraCarga = loading || !user || (hub.carregando && !hub.jaCarregou)
+  if (primeiraCarga) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center bg-[#FAF8F3] text-sm font-medium text-[#5F5A4F]">
         Carregando...

@@ -1,23 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Check, ExternalLink, FileText, Loader2, PenLine, Plus } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Check, ExternalLink, FileText, Loader2, PenLine, Plus, Trash2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import {
   aceitarTermo,
   criarRascunho,
+  excluirArtigo,
   getEstadoTermo,
   listarMeusArtigos,
   type ColumnArticle,
   type EstadoTermo,
 } from '@/services/colunista'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 // ---------------------------------------------------------------------------
-// /plataforma/minha-coluna — Colunista, passo 2.
+// /plataforma/minha-coluna — Colunista, passos 2 e 3.
 // Visual do Hub/Caderno: fundo #F6F3EC, Playfair Display nos títulos, Inter
 // no texto, pílula "← Hub" que volta ao Hub. Sem o termo aceito, a página
 // mostra apenas o card do termo; depois do aceite, mostra o nome da coluna,
 // o botão "+ Novo artigo" e a lista de artigos com selo colorido de status.
+// Passo 3: cada artigo abre o editor em /plataforma/minha-coluna/artigo/:id
+// e rascunhos ganham botão "Excluir" com confirmação.
 // ---------------------------------------------------------------------------
 
 const STATUS_LABEL: Record<string, string> = {
@@ -60,6 +73,8 @@ export default function MinhaColuna() {
   const [artigos, setArtigos] = useState<ColumnArticle[]>([])
   const [carregandoArtigos, setCarregandoArtigos] = useState(true)
   const [criando, setCriando] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const [confirmarExclusao, setConfirmarExclusao] = useState<ColumnArticle | null>(null)
   const recarregarRef = useRef<() => void>(() => {})
 
   const recarregar = useCallback(() => {
@@ -101,9 +116,8 @@ export default function MinhaColuna() {
   const novoArtigo = async () => {
     setCriando(true)
     try {
-      await criarRascunho()
-      toast({ title: 'Rascunho criado', description: 'Novo artigo "Sem título" adicionado.' })
-      recarregarRef.current()
+      const artigo = await criarRascunho()
+      navigate(`/plataforma/minha-coluna/artigo/${artigo.id}`)
     } catch {
       toast({
         title: 'Erro',
@@ -115,8 +129,33 @@ export default function MinhaColuna() {
     }
   }
 
+  const excluir = async () => {
+    if (!confirmarExclusao) return
+    setExcluindo(true)
+    try {
+      await excluirArtigo(confirmarExclusao.id)
+      setConfirmarExclusao(null)
+      toast({ title: 'Artigo excluído' })
+      recarregarRef.current()
+    } catch {
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível excluir o artigo. Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setExcluindo(false)
+    }
+  }
+
   if (!user) {
     navigate('/login', { replace: true })
+    return null
+  }
+  // Mesma proteção do editor (passo 3): a área do colunista exige a flag
+  // columnist=true, mesmo para admin (decisão do projeto).
+  if (!user.columnist) {
+    navigate('/plataforma', { replace: true })
     return null
   }
 
@@ -233,19 +272,35 @@ export default function MinhaColuna() {
                     key={a.id}
                     className="flex items-center justify-between gap-4 rounded-2xl border border-[#E5DFD0] bg-white px-5 py-4 shadow-sm"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-[#2B2926]">
+                    <Link
+                      to={`/plataforma/minha-coluna/artigo/${a.id}`}
+                      className="min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+                    >
+                      <p className="truncate font-medium text-[#2B2926] hover:underline">
                         {a.title || 'Sem título'}
                       </p>
                       <p className="mt-0.5 text-xs text-[#8A8272]">{dataCurta(a.created)}</p>
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          STATUS_CLASSE[a.status] || STATUS_CLASSE.rascunho
+                        }`}
+                      >
+                        {STATUS_LABEL[a.status] || a.status}
+                      </span>
+                      {a.status === 'rascunho' && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmarExclusao(a)}
+                          aria-label={`Excluir artigo ${a.title || 'Sem título'}`}
+                          title="Excluir rascunho"
+                          className="rounded-full p-2 text-[#8A8272] transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </button>
+                      )}
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                        STATUS_CLASSE[a.status] || STATUS_CLASSE.rascunho
-                      }`}
-                    >
-                      {STATUS_LABEL[a.status] || a.status}
-                    </span>
                   </li>
                 ))}
               </ul>
@@ -253,6 +308,33 @@ export default function MinhaColuna() {
           </section>
         )}
       </div>
+
+      {/* Confirmação de exclusão — só rascunhos têm o botão Excluir */}
+      <AlertDialog
+        open={!!confirmarExclusao}
+        onOpenChange={(aberto) => !aberto && setConfirmarExclusao(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir rascunho?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O artigo "{confirmarExclusao?.title || 'Sem título'}" será excluído definitivamente.
+              Essa ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Manter artigo</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={excluir}
+              disabled={excluindo}
+              className="bg-red-600 font-semibold text-white hover:bg-red-700"
+            >
+              {excluindo && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -203,6 +203,7 @@ export default function AdminMagazineArticles() {
           <TableHeader>
             <TableRow>
               <TableHead>Artigo</TableHead>
+              <TableHead>Tema</TableHead>
               <TableHead>Autor</TableHead>
               <TableHead>Prazo Ideal</TableHead>
               <TableHead>Status</TableHead>
@@ -219,6 +220,13 @@ export default function AdminMagazineArticles() {
                       Enviado em {new Date(article.created).toLocaleDateString()}
                     </span>
                   </div>
+                </TableCell>
+                <TableCell className="text-sm text-slate-600">
+                  {article.theme
+                    ? article.theme === 'Outro' && article.theme_other
+                      ? `Outro — ${article.theme_other}`
+                      : article.theme
+                    : '—'}
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-3">
@@ -263,7 +271,7 @@ export default function AdminMagazineArticles() {
             ))}
             {filteredArticles.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-slate-500">
+                <TableCell colSpan={6} className="text-center py-8 text-slate-500">
                   Nenhum artigo encontrado.
                 </TableCell>
               </TableRow>
@@ -384,7 +392,56 @@ export default function AdminMagazineArticles() {
                     <p className="text-slate-500 mb-1">Status Atual</p>
                     <div>{getStatusBadge(selectedArticle.status)}</div>
                   </div>
+                  {(selectedArticle as any).theme && (
+                    <div className="col-span-2">
+                      <p className="text-slate-500 mb-1">Tema</p>
+                      <p className="font-medium">
+                        {(selectedArticle as any).theme === 'Outro' &&
+                        (selectedArticle as any).theme_other
+                          ? `Outro — ${(selectedArticle as any).theme_other}`
+                          : (selectedArticle as any).theme}
+                      </p>
+                    </div>
+                  )}
+                  {(selectedArticle as any).expand?.author?.city ||
+                  (selectedArticle as any).expand?.author?.role_title ? (
+                    <div className="col-span-2">
+                      <p className="text-slate-500 mb-1">Cidade / Cargo do autor</p>
+                      <p className="font-medium">
+                        {(selectedArticle as any).expand?.author?.city || '—'}
+                        {(selectedArticle as any).expand?.author?.role_title
+                          ? ` · ${(selectedArticle as any).expand?.author?.role_title}`
+                          : ''}
+                      </p>
+                    </div>
+                  ) : null}
+                  {(selectedArticle as any).summary ? (
+                    <div className="col-span-2 md:col-span-4">
+                      <p className="text-slate-500 mb-1">Resumo</p>
+                      <p className="whitespace-pre-line">{(selectedArticle as any).summary}</p>
+                    </div>
+                  ) : null}
                 </div>
+
+                {captionsDoArtigo.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-semibold border-b pb-2">
+                      Legendas e créditos das fotos
+                    </h3>
+                    <ul className="space-y-1.5">
+                      {captionsDoArtigo.map((cap, i) => (
+                        <li key={i} className="text-sm text-slate-700">
+                          <span className="font-medium">
+                            {i + 1}. {cap.legenda || 'Sem legenda'}
+                          </span>
+                          {cap.credito ? (
+                            <span className="text-slate-500"> — Crédito: {cap.credito}</span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   <h3 className="text-lg font-semibold border-b pb-2">Arquivos do Artigo</h3>

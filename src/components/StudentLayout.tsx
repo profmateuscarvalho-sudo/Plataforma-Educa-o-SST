@@ -54,7 +54,8 @@ export default function StudentLayout() {
   const hideTopbar =
     pathname === '/plataforma' ||
     pathname === '/plataforma/caderno' ||
-    pathname === '/plataforma/minha-coluna'
+    pathname === '/plataforma/minha-coluna' ||
+    pathname === '/plataforma/submeter-artigo'
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">

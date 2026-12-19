@@ -303,6 +303,13 @@ export interface Author extends RecordModel {
   bio?: string
   photos?: string[]
   status: 'pending' | 'approved'
+  user?: string
+  /** Cargo / formação do autor. */
+  role_title?: string
+  /** "Cidade - UF". */
+  city?: string
+  /** LinkedIn / Instagram. */
+  social?: string
 }
 
 export interface Article extends RecordModel {
@@ -315,7 +322,15 @@ export interface Article extends RecordModel {
   article_photos?: string[]
   image_authorization?: { signed: boolean; name: string; date: string }
   article_authorization?: { signed: boolean; name: string; date: string }
-  status: 'draft' | 'submitted' | 'approved' | 'rejected'
+  status: 'draft' | 'submitted' | 'approved' | 'rejected' | 'em_revisao' | 'ajustes' | 'publicado'
+  /** Tema do artigo (select da collection; "Outro" usa theme_other). */
+  theme?: string
+  theme_other?: string
+  summary?: string
+  /** Legendas/créditos das fotos (JSON [{ legenda, credito }]). */
+  photo_captions?: { legenda: string; credito: string }[] | null
+  accepted_terms_at?: string
+  submitted_by?: string
   expand?: {
     author?: Author
     magazine?: Magazine

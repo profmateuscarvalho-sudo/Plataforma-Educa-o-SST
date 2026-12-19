@@ -196,6 +196,14 @@ export default function StudentDashboard() {
             } as HubDevItem,
           ]
         : []),
+      // "Submeter artigo": atalho para todos os planos (inclusive Free) —
+      // abre /plataforma/submeter-artigo.
+      {
+        title: 'Submeter artigo',
+        status: 'Escreva na Revista Educação SST',
+        icon: PenLine,
+        href: '/plataforma/submeter-artigo',
+      },
     ],
     [hub.temDescontoMentoria, hub.ehMentorOuAdmin],
   )

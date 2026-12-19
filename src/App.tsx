@@ -45,6 +45,7 @@ import StudentNotebook from './pages/student/Notebook'
 import MinhaColuna from './pages/student/MinhaColuna'
 import ColumnArticleEditor from './pages/student/ColumnArticleEditor'
 import StudentSimulados from './pages/student/Simulados'
+import SubmeterArtigo from './pages/student/SubmeterArtigo'
 import MagazineReader from './pages/student/MagazineReader'
 import MinhasMentorias from './pages/student/MinhasMentorias'
 import MinhaAgendaMentor from './pages/student/MinhaAgendaMentor'
@@ -153,6 +154,7 @@ const App = () => (
               <Route path="/plataforma/curso/:id/modulo/*" element={<CourseLesson />} />
               <Route path="/plataforma/documentarios" element={<StudentDocumentaries />} />
               <Route path="/plataforma/caderno" element={<StudentNotebook />} />
+              <Route path="/plataforma/submeter-artigo" element={<SubmeterArtigo />} />
               <Route path="/plataforma/minha-coluna" element={<MinhaColuna />} />
               <Route path="/plataforma/minha-coluna/artigo/:id" element={<ColumnArticleEditor />} />
               <Route path="/plataforma/simulados" element={<StudentSimulados />} />

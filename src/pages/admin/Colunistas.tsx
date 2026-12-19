@@ -32,6 +32,7 @@ import {
   type ColunistaAdmin,
 } from '@/services/admin-colunistas'
 import type { User } from '@/types'
+import ArtigosTab from '@/components/admin/ArtigosTab'
 
 // ---------------------------------------------------------------------------
 // /admin/colunistas — passo 4A (admin). Aba "Colunistas" é a funcional:
@@ -262,13 +263,7 @@ export default function AdminColunistas() {
       </div>
 
       {aba === 'artigos' ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <FileText className="mx-auto h-8 w-8 text-slate-300" aria-hidden />
-          <p className="mt-4 font-medium text-slate-700">Em breve</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Aqui você poderá revisar e publicar os artigos enviados pelos colunistas.
-          </p>
-        </div>
+        <ArtigosTab colunistas={colunistas} />
       ) : (
         <>
           {/* Busca */}

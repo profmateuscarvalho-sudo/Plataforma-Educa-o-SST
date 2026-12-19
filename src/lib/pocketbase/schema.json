@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T16:26:05.931Z",
+  "generatedAt": "2026-12-19T16:36:27.826Z",
   "collections": [
     {
       "name": "users",
@@ -124,24 +124,6 @@
         {
           "name": "hub_theme",
           "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "columnist",
-          "type": "bool",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "column_name",
-          "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
-          "name": "columnist_terms_accepted_at",
-          "type": "date",
           "required": false,
           "system": false
         }

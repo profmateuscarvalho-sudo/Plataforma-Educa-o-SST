@@ -1,214 +1,210 @@
-// Seção "Veja por dentro" da página /assinar: mockup do Hub novo — um
-// notebook com o topo verde (degradê + Mural) e um celular na frente com a
-// versão mobile. Os dados são 100% FICTÍCIOS: usuária de exemplo "Ana",
-// plano Prata, sem datas de vencimento e sem foto de perfil (fallback com a
-// inicial). O mockup usa os próprios componentes do Hub (HubHeader,
-// HubStudyGrid, HubMural) com props falsas e fica `inert` — nada dele é
-// clicável, focável ou enviável (a página de venda não navega).
-import { useMemo } from 'react'
-import { BookMarked, BookOpen, CalendarDays, Film, Newspaper, Radio } from 'lucide-react'
-
-import { HubHeader } from '@/components/hub/HubHeader'
-import { HubStudyGrid, type HubStudyItem } from '@/components/hub/HubStudyGrid'
-import { HubMural, type HubMuralItem } from '@/components/hub/HubDevelopMural'
+// Seção "Veja por dentro" da /assinar: mockup do Hub com conteúdo REAL do
+// banco (useDadosMockup), renderizado pelos COMPONENTES REAIS do Hub
+// (ConteudoHubDesktop) numa largura de projeto de 1280px e reduzido via
+// transform: scale para dentro de uma moldura de NOTEBOOK DEITADO (~16:10,
+// máx. 900px) — a seção cabe em uma tela no desktop.
+//
+// No CELULAR a página inteira vira um mockup só: o celular em primeiro plano
+// mostrando o Hub MOBILE de verdade (topo verde com degradê + "Boa tarde,
+// Ana." + 3 cards de atalho), altura máx. ~560px, centralizado, sem rolagem
+// interna e sem a moldura do notebook.
+//
+// Ilustração: pointer-events: none + aria-hidden + inert (nada clicável) —
+// confirmado no wrapper desta seção e nos filhos.
+import { useEffect, useState } from 'react'
+import { LARGURA_HUB_DESKTOP, ConteudoHubDesktop } from '@/components/assinar/ConteudoHubDesktop'
+import { useScaleFit } from '@/components/assinar/use-scale-fit'
+import { useDadosMockup } from '@/components/assinar/use-dados-mockup'
+import { HubGreeting } from '@/components/hub/HubGreeting'
 import { HUB_TEMAS } from '@/components/hub/hub-themes'
-import logoE from '@/assets/logo-e-13cee.png'
+import { BookOpen, ClipboardList, Newspaper } from 'lucide-react'
+
+// Largura de projeto do Hub mobile dentro do celular: 390px (iPhone 14/15).
+const LARGURA_HUB_MOBILE = 390
+// Altura de projeto do painel do celular (proporção ~19.5:9).
+const ALTURA_HUB_MOBILE = 700
 
 const tema = HUB_TEMAS.verde
 
-const ANTON = {
-  fontFamily: "'Anton', Impact, sans-serif",
-  fontWeight: 400,
-  fontSynthesis: 'none',
-  letterSpacing: '0.015em',
-} as const
-
-// Links de exemplo com destino "#" — o mockup é inert e nunca navega.
-const ESTUDAR: HubStudyItem[] = [
-  { title: 'Cursos', status: 'Formação completa em SST', icon: BookOpen, href: '#' },
-  { title: 'Simulados', status: 'Teste seus conhecimentos', icon: Film, href: '#' },
-  { title: 'Caderno Virtual', status: 'Mapas e notas', icon: BookMarked, href: '#' },
-  { title: 'Revistas', status: '36 edições', icon: Newspaper, href: '#' },
-  { title: 'Documentários', status: 'Produções audiovisuais', icon: Radio, href: '#' },
-  { title: 'Aulas ao Vivo', status: 'Transmissões e gravações', icon: CalendarDays, href: '#' },
-]
-
-const MURAL: HubMuralItem[] = [
-  {
-    key: 'revista',
-    tipo: 'revista',
-    titulo: 'Edição nº 37 — Gestão de riscos no campo',
-    data: new Date().toISOString(),
-    href: '#',
-  },
-  {
-    key: 'curso',
-    tipo: 'curso',
-    titulo: 'Curso: NR-35 na prática',
-    data: new Date(Date.now() - 3 * 86_400_000).toISOString(),
-    href: '#',
-  },
-  {
-    key: 'mentoria',
-    tipo: 'mentoria',
-    titulo: 'Mentoria: carreira em SST',
-    data: new Date(Date.now() - 6 * 86_400_000).toISOString(),
-    href: '#',
-  },
-]
-
-/** Saudação fixa "Boa tarde, Ana." — MESMO visual do HubGreeting, mas
- * determinística (mockup de venda não pode variar com o horário). */
-function SaudacaoExemplo() {
-  const dataExtenso = useMemo(
-    () =>
-      new Date()
-        .toLocaleDateString('pt-BR', {
-          weekday: 'long',
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        })
-        .toUpperCase(),
-    [],
-  )
+// ---------------------------------------------------------------------------
+// Conteúdo MOBILE do Hub dentro do celular — MESMOS componentes reais do Hub
+// (HubGreeting) e MESMOS cards de atalho (Estudar), numa coluna de 390px.
+// ---------------------------------------------------------------------------
+function ConteudoHubMobile({ dados }: { dados: ReturnType<typeof useDadosMockup> }) {
+  const cards = [
+    { title: 'Cursos', status: 'Formação completa em SST', icon: BookOpen },
+    {
+      title: 'Revistas',
+      status:
+        dados.totalEdicoes > 0 ? `${dados.totalEdicoes} edições` : 'Acervo científico digital',
+      icon: Newspaper,
+    },
+    { title: 'Simulados', status: 'Teste seus conhecimentos', icon: ClipboardList },
+  ]
   return (
-    <div>
-      <p className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: tema.data }}>
-        {dataExtenso}
-      </p>
-      <h3
-        className="mt-3 text-[34px] font-bold leading-[1.08] tracking-tight sm:text-[42px]"
-        style={{ fontFamily: "'Playfair Display', Georgia, serif", color: tema.titulo }}
+    <div style={{ width: LARGURA_HUB_MOBILE }} className="min-h-full bg-[#F6F3EC] text-[#1C1B18]">
+      {/* Topo verde com degradê + saudação fixa "Boa tarde, Ana." */}
+      <div
+        style={{ background: tema.background, color: tema.texto }}
+        className="rounded-b-[22px] px-5 pb-6 pt-5"
       >
-        Boa tarde, Ana.
-      </h3>
-      <ul className="mt-5 flex flex-wrap gap-2.5" aria-label="Resumo do plano de exemplo">
-        <li
-          className="inline-flex items-baseline gap-1.5 rounded-full border px-3.5 py-1.5 text-xs"
-          style={{ borderColor: tema.vidroBorda, background: tema.vidroFundo }}
+        <p
+          className="text-[10px] font-bold uppercase tracking-[0.14em]"
+          style={{ color: tema.data }}
         >
-          <span className="text-sm font-bold leading-none" style={{ color: tema.titulo }}>
-            Prata
-          </span>
-          <span className="leading-none" style={{ color: tema.texto }}>
-            seu plano
-          </span>
-        </li>
-        <li
-          className="inline-flex items-baseline gap-1.5 rounded-full border px-3.5 py-1.5 text-xs"
-          style={{ borderColor: tema.vidroBorda, background: tema.vidroFundo }}
-        >
-          <span className="text-sm font-bold leading-none" style={{ color: tema.titulo }}>
-            36
-          </span>
-          <span className="leading-none" style={{ color: tema.texto }}>
-            edições no acervo
-          </span>
-        </li>
-      </ul>
-    </div>
-  )
-}
-
-/** Notebook com o topo do Hub e o celular na frente — a imagem da seção. */
-function MockupHub() {
-  return (
-    <div className="relative mx-auto w-full max-w-[640px] select-none">
-      {/* Notebook */}
-      <div className="overflow-hidden rounded-[18px] border-[10px] border-b-0 border-[#1C1B18] bg-[#F6F3EC] shadow-[0_30px_70px_rgba(14,26,51,0.22)]">
-        <div inert aria-hidden="true" className="pointer-events-none">
-          {/* Faixa do topo do Hub (verde) com dados fictícios */}
-          <div style={{ background: tema.background }} className="px-5 pb-7 pt-5 sm:px-7 sm:pb-9">
-            <HubHeader
-              nome="Ana"
-              tierLabel="Plano Prata"
-              tema={tema}
-              temaId="verde"
-              onSelectTema={() => {}}
-              onSignOut={() => {}}
-            />
-            <div className="mt-8">
-              <SaudacaoExemplo />
-            </div>
-          </div>
-
-          {/* Corpo do Hub: grid Estudar + Mural */}
-          <div className="bg-[#F6F3EC] px-4 py-6 sm:px-7">
-            <HubStudyGrid itens={ESTUDAR} />
-            <div className="mt-6">
-              <HubMural itens={MURAL} />
-            </div>
-          </div>
-        </div>
+          Educação SST
+        </p>
+        <HubGreeting nome="Ana" plano="Prata" validade={null} numeros={dados.numeros} tema={tema} />
       </div>
-      {/* Base do notebook (barra inferior) */}
-      <div
-        aria-hidden="true"
-        className="mx-auto h-3 w-[104%] max-w-none -translate-x-[2%] rounded-b-[10px] bg-[#1C1B18]/90"
-      />
-
-      {/* Celular na frente (canto inferior direito), com a versão mobile */}
-      <div
-        aria-hidden="true"
-        className="absolute -bottom-2 right-0 w-[130px] overflow-hidden rounded-[22px] border-[6px] border-[#1C1B18] bg-[#F6F3EC] shadow-[0_18px_50px_rgba(14,26,51,0.30)] sm:right-4 sm:w-[150px]"
-      >
-        <div style={{ background: tema.background }} className="px-2.5 pb-5 pt-3">
-          <div className="flex items-center gap-1.5">
-            <img src={logoE} alt="" width={20} height={20} className="h-5 w-5" />
-            <span
-              className="text-[9px] leading-none"
-              style={{ fontFamily: "'Anton', 'Arial Narrow', sans-serif" }}
-            >
-              <span style={{ color: tema.logoPrimario }}>EDUCAÇÃO</span>
-              <span aria-hidden="true" className="inline-block w-[0.16em]" />
-              <span style={{ color: tema.logoSecundario }}>SST+</span>
-            </span>
-            <span
-              className="ml-auto inline-block h-4 w-4 rounded-full border"
-              style={{ borderColor: tema.vidroBorda, background: '#FDBE2D' }}
-            />
-          </div>
-          <p
-            className="mt-3 text-[13px] font-bold leading-[1.1]"
-            style={{ fontFamily: "'Playfair Display', Georgia, serif", color: tema.titulo }}
+      {/* 3 cards de atalho reais (Estudar) */}
+      <div className="space-y-2.5 px-4 pt-4">
+        {cards.map((c) => (
+          <div
+            key={c.title}
+            className="flex items-center gap-3 rounded-[14px] border border-[#E6E0D2] bg-white p-3.5"
           >
-            Boa tarde, Ana.
-          </p>
-          <p className="mt-1 text-[7px] font-semibold" style={{ color: tema.texto }}>
-            Plano Prata · 36 edições no acervo
-          </p>
-          <div className="mt-2.5 space-y-1">
-            <div className="h-3 rounded-full" style={{ background: tema.vidroFundo }} />
-            <div className="h-3 w-2/3 rounded-full" style={{ background: tema.vidroFundo }} />
+            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#F4F1E8] text-[#1F3A2E]">
+              <c.icon className="h-4.5 w-4.5" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-bold leading-tight">{c.title}</p>
+              <p className="truncate text-[11px] text-[#5F5A4F]">{c.status}</p>
+            </div>
           </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Moldura do notebook deitado (desktop/tablet ≥ md).
+// ---------------------------------------------------------------------------
+function NotebookFrame() {
+  const dados = useDadosMockup()
+  const { ref, escala } = useScaleFit(LARGURA_HUB_DESKTOP)
+
+  return (
+    <div
+      ref={ref}
+      className="mx-auto w-full max-w-[900px] overflow-hidden rounded-[18px] bg-white shadow-[0_30px_80px_rgba(28,27,24,0.18)]"
+      style={{ aspectRatio: '16 / 10' }}
+    >
+      {escala > 0 && (
+        <div
+          style={{
+            width: LARGURA_HUB_DESKTOP,
+            height: LARGURA_HUB_DESKTOP * (10 / 16),
+            transform: `scale(${escala})`,
+            transformOrigin: 'top left',
+          }}
+        >
+          <ConteudoHubDesktop dados={dados} mural={dados.mural} />
         </div>
-        <div className="space-y-1.5 px-2 py-2">
-          <div className="h-4 rounded-[6px] border border-[#E6E0D2] bg-white" />
-          <div className="h-4 rounded-[6px] border border-[#E6E0D2] bg-white" />
-          <div className="h-4 w-3/4 rounded-[6px] bg-[#E3F1E8]" />
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Celular em primeiro plano (mobile < md): Hub mobile de verdade, altura máx.
+// ~560px, centralizado, sem rolagem interna.
+// ---------------------------------------------------------------------------
+function CelularFrame() {
+  const dados = useDadosMockup()
+  const { ref, escala } = useScaleFit(LARGURA_HUB_MOBILE)
+  // Em telas baixas (ex. iPhone SE, 667px), a moldura (560px + paddings)
+  // deixaria a página mais alta que a viewport. Reduzimos o painel de projeto
+  // (390x700) para o mínimo entre a largura disponível e o teto de 560px —
+  // o scale (um fator só) comprime largura e altura juntas.
+  const [tetoAltura, setTetoAltura] = useState(560)
+  useEffect(() => {
+    const medir = () => setTetoAltura(Math.min(560, Math.max(420, window.innerHeight * 0.72)))
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [])
+  // O painel do celular tem tetoAltura de altura útil; o conteúdo interno é
+  // projetado em ALTURA_HUB_MOBILE e reduzido pelo MESMO fator da largura, então
+  // a altura visível é ALTURA_HUB_MOBILE * escala. Para caber, limitamos a
+  // escala a tetoAltura/ALTURA.
+  const escalaCelu = Math.min(escala, tetoAltura / ALTURA_HUB_MOBILE)
+  // Largura VISÍVEL da tela = largura de projeto × escala limitada — o aro do
+  // celular se ajusta a ela (evita moldura mais larga que a tela renderizada).
+  const larguraVisivel = LARGURA_HUB_MOBILE * escalaCelu
+
+  return (
+    <div
+      className="mx-auto w-full max-w-[390px] px-6"
+      style={{ pointerEvents: 'none' }}
+      aria-hidden="true"
+      inert={true}
+    >
+      {/* Aro do celular */}
+      <div
+        className="rounded-[34px] border-[10px] border-[#1C1B18] bg-[#1C1B18] shadow-[0_24px_60px_rgba(28,27,24,0.25)]"
+        style={{ width: larguraVisivel + 20 }}
+      >
+        {/* Tela */}
+        <div
+          ref={ref}
+          className="overflow-hidden rounded-[24px] bg-[#F6F3EC]"
+          style={{ width: larguraVisivel, height: ALTURA_HUB_MOBILE * escalaCelu }}
+        >
+          {escalaCelu > 0 && (
+            <div
+              style={{
+                width: LARGURA_HUB_MOBILE,
+                height: ALTURA_HUB_MOBILE,
+                transform: `scale(${escalaCelu})`,
+                transformOrigin: 'top left',
+              }}
+            >
+              <ConteudoHubMobile dados={dados} />
+            </div>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
+// ---------------------------------------------------------------------------
+// Seção inteira. No desktop: notebook deitado. No celular: só o celular.
+// ---------------------------------------------------------------------------
 export function AssinarVejaPorDentro() {
   return (
-    <section aria-labelledby="assinar-veja-por-dentro" className="bg-[#FAF8F3] px-6 py-14 md:py-20">
-      <div className="mx-auto max-w-[1100px]">
+    <section className="bg-[#F6F3EC] py-16 sm:py-24" aria-label="Veja por dentro da plataforma">
+      <div className="mx-auto max-w-6xl px-4">
+        {/* Título/subtítulo fora do mockup (não são ilustração) */}
         <h2
-          id="assinar-veja-por-dentro"
           className="text-center text-3xl uppercase text-[#0E1A33] md:text-4xl"
-          style={ANTON}
+          style={{
+            fontFamily: "'Anton', Impact, sans-serif",
+            fontWeight: 400,
+            fontSynthesis: 'none',
+            letterSpacing: '0.015em',
+          }}
         >
           Veja por dentro
         </h2>
-        <p className="mx-auto mt-4 max-w-[620px] text-center text-base leading-relaxed text-[#0E1A33]/80 md:text-lg">
-          Seu Hub de estudos: revista, cursos, aulas ao vivo e simulados num só lugar.
+        <p className="mx-auto mt-3 max-w-2xl text-center text-base text-[#0E1A33]/75">
+          Plataforma completa: cursos, revistas, simulados, documentários, mentorias e mais.
         </p>
-        <div className="mt-12">
-          <MockupHub />
+
+        {/* Desktop/tablet: notebook deitado com o Hub desktop reduzido. */}
+        <div
+          className="mt-10 hidden md:block"
+          style={{ pointerEvents: 'none' }}
+          aria-hidden="true"
+          inert={true}
+        >
+          <NotebookFrame />
+        </div>
+
+        {/* Celular: SÓ o celular-mockup, máx. ~560px, centralizado. */}
+        <div className="mt-10 md:hidden">
+          <CelularFrame />
         </div>
       </div>
     </section>

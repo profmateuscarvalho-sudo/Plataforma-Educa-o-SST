@@ -51,7 +51,10 @@ export default function StudentLayout() {
   // renderiza o próprio cabeçalho — a barra antiga do layout fica escondida
   // nessas rotas exatas.
   const pathname = location.pathname
-  const hideTopbar = pathname === '/plataforma' || pathname === '/plataforma/caderno'
+  const hideTopbar =
+    pathname === '/plataforma' ||
+    pathname === '/plataforma/caderno' ||
+    pathname === '/plataforma/minha-coluna'
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">

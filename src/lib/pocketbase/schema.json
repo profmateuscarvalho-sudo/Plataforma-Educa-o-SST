@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T15:18:54.328Z",
+  "generatedAt": "2026-12-19T15:41:22.190Z",
   "collections": [
     {
       "name": "users",
@@ -4884,6 +4884,33 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "columnist_term",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\"",
+        "view": "@request.auth.id != \"\"",
+        "create": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "term_pdf",
+          "type": "file",
+          "required": false,
+          "system": false
         },
         {
           "name": "updated",

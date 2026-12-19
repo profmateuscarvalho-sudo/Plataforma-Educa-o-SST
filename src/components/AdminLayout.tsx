@@ -21,6 +21,7 @@ import {
   Tag,
   Brain,
   Bot,
+  FilePen,
   ChevronDown,
   BarChart3,
   Award,
@@ -83,6 +84,7 @@ const sections: MenuSection[] = [
     items: [
       { label: 'Base de Conhecimento', icon: Brain, path: '/admin/base-conhecimento' },
       { label: 'Agente de IA no Hub', icon: Bot, path: '/admin/agente-ia' },
+      { label: 'Termo do Colunista (PDF)', icon: FilePen, path: '/admin/termo-colunista' },
       { label: 'Log de E-mails', icon: ScrollText, path: '/admin/email-log' },
     ],
   },

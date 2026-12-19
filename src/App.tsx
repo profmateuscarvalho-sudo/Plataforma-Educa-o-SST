@@ -42,6 +42,7 @@ import CourseLesson from './pages/student/Lesson'
 import StudentDocumentaries from './pages/student/Documentaries'
 import DocumentaryViewer from './pages/student/DocumentaryViewer'
 import StudentNotebook from './pages/student/Notebook'
+import MinhaColuna from './pages/student/MinhaColuna'
 import StudentSimulados from './pages/student/Simulados'
 import MagazineReader from './pages/student/MagazineReader'
 import MinhasMentorias from './pages/student/MinhasMentorias'
@@ -80,6 +81,7 @@ import AdminEmailLog from './pages/admin/EmailLog'
 import AdminAgentHub from './pages/admin/AgentHub'
 import AdminProfessionalTags from './pages/admin/ProfessionalTags'
 import AdminKnowledgeBase from './pages/admin/KnowledgeBase'
+import AdminTermoColunista from './pages/admin/TermoColunista'
 import DiaDoTst from './pages/DiaDoTst'
 import AdminDiaTst from './pages/admin/DiaTst'
 import Convite from './pages/Convite'
@@ -149,6 +151,7 @@ const App = () => (
               <Route path="/plataforma/curso/:id/modulo/*" element={<CourseLesson />} />
               <Route path="/plataforma/documentarios" element={<StudentDocumentaries />} />
               <Route path="/plataforma/caderno" element={<StudentNotebook />} />
+              <Route path="/plataforma/minha-coluna" element={<MinhaColuna />} />
               <Route path="/plataforma/simulados" element={<StudentSimulados />} />
               <Route path="/plataforma/revista/:id" element={<MagazineReader />} />
               <Route path="/plataforma/minhas-mentorias" element={<MinhasMentorias />} />
@@ -195,6 +198,7 @@ const App = () => (
               <Route path="/admin/tags" element={<AdminProfessionalTags />} />
               <Route path="/admin/base-conhecimento" element={<AdminKnowledgeBase />} />
               <Route path="/admin/agente-ia" element={<AdminAgentHub />} />
+              <Route path="/admin/termo-colunista" element={<AdminTermoColunista />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

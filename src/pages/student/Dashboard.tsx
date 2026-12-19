@@ -21,7 +21,16 @@ import { ProductCard } from '@/components/student/ProductCard'
 import { MyMagazinesSection } from '@/components/student/MyMagazinesSection'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookX, Calendar, Newspaper } from 'lucide-react'
-import { BookOpen, BookMarked, CalendarDays, ClipboardList, Film, Radio, Users } from 'lucide-react'
+import {
+  BookOpen,
+  BookMarked,
+  CalendarDays,
+  ClipboardList,
+  Film,
+  PenLine,
+  Radio,
+  Users,
+} from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { getLiveSessions } from '@/services/live'
 import { getAnnouncements } from '@/services/announcements'
@@ -128,8 +137,19 @@ export default function StudentDashboard() {
         icon: Radio,
         href: '/plataforma/live-sessions',
       },
+      // Atalho do Colunista: só aparece com users.columnist = true.
+      ...(user?.columnist
+        ? [
+            {
+              title: 'Minha coluna',
+              status: 'Escreva seus artigos',
+              icon: PenLine,
+              href: '/plataforma/minha-coluna',
+            } as HubStudyItem,
+          ]
+        : []),
     ],
-    [statusSimulados, statusRevistas],
+    [statusSimulados, statusRevistas, user?.columnist],
   )
 
   // "Desenvolver": Mentorias (com selo quando Prata/Ouro têm 30% OFF), Minhas

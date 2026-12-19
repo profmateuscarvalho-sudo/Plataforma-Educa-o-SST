@@ -75,6 +75,27 @@ export async function buscarMeuAuthor(userId: string) {
   return recs.items[0] ?? null
 }
 
+/**
+ * Cadastro antigo (user vazio) com o MESMO e-mail do usuário logado: pede ao
+ * servidor (pb_hook author_vinculo_email.js) para VINCULAR esse registro
+ * preenchendo user — atualização server-side, porque a regra update da
+ * collection authors não cobre registros sem user. Retorna o id vinculado ou
+ * null quando não há o que vincular (já vinculado ou nenhum com esse e-mail).
+ * Falha aqui NUNCA bloqueia o envio do artigo.
+ */
+export async function vincularAuthorPorEmail(userId: string): Promise<string | null> {
+  try {
+    const res = await pb.send('/backend/v1/authors/vincular-email', {
+      method: 'POST',
+      body: { user_id: userId },
+    })
+    const data = (res ?? {}) as { linked?: boolean; author_id?: string }
+    return data.linked && data.author_id ? data.author_id : null
+  } catch {
+    return null
+  }
+}
+
 export interface FotoLegenda {
   legenda: string
   credito: string
@@ -107,11 +128,20 @@ export async function enviarArtigo(userId: string, payload: EnvioArtigoPayload) 
   const existente = await buscarMeuAuthor(userId).catch(() => null)
   if (existente) authorId = existente.id
 
+  if (!authorId) {
+    // Nenhum author com user = usuário. Pode existir CADASTRO ANTIGO (do
+    // /submeter-artigo público) com o mesmo e-mail e user vazio — o servidor
+    // vincula esse registro em vez de criar duplicado (hook
+    // author_vinculo_email.js, atualização server-side via saveNoValidate).
+    const vinculado = await vincularAuthorPorEmail(userId)
+    if (vinculado) authorId = vinculado
+  }
+
   if (authorId) {
     // Atualiza o author existente (nome/e-mail vêm do cadastro — o form é
-    // só-leitura e não os reenvia). A regra update da collection é admin-only:
-    // se o usuário comum não puder, o envio SEGUE com o author existente
-    // (falha de autorização nunca bloqueia o artigo).
+    // só-leitura e não os reenvia). Desde a 0200 a regra update permite o
+    // próprio usuário (user = @request.auth.id); se ainda assim falhar, o
+    // envio SEGUE com o author existente (falha nunca bloqueia o artigo).
     const form = new FormData()
     form.append('phone', payload.whatsapp || '')
     form.append('city', payload.cidade || '')

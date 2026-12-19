@@ -20,7 +20,7 @@ import {
   AlignRight,
 } from 'lucide-react'
 
-const FONT_SIZES = [
+export const FONT_SIZES = [
   { label: 'Pequeno', value: '2' },
   { label: 'Normal', value: '3' },
   { label: 'Médio', value: '4' },
@@ -28,7 +28,7 @@ const FONT_SIZES = [
   { label: 'Muito Grande', value: '6' },
 ]
 
-const FONT_FAMILIES = [
+export const FONT_FAMILIES = [
   { label: 'Padrão', value: 'inherit' },
   { label: 'Arial', value: 'Arial, sans-serif' },
   { label: 'Georgia', value: 'Georgia, serif' },
@@ -45,6 +45,8 @@ interface RichTextEditorProps {
   onChange?: (html: string) => void
   /** "boxed" (padrão): moldura com barra de ferramentas. "plain": só a área editável. */
   variant?: 'boxed' | 'plain'
+  /** Esconde a toolbar embutida (a página renderiza a própria barra externa). */
+  hideToolbar?: boolean
   /** Callback opcional com o elemento contentEditable (para a página marcá-lo). */
   editorRef?: (el: HTMLDivElement | null) => void
 }
@@ -71,6 +73,7 @@ export function RichTextEditor({
   value,
   onChange,
   variant = 'boxed',
+  hideToolbar = false,
   editorRef: setEditorEl,
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null)
@@ -188,7 +191,7 @@ export function RichTextEditor({
     return (
       <div className="min-w-0">
         {name && <input type="hidden" name={name} ref={inputRef} />}
-        {toolbar}
+        {!hideToolbar && toolbar}
         <div
           ref={editorRef}
           contentEditable

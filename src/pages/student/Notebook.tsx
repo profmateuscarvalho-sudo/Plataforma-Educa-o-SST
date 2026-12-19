@@ -15,7 +15,7 @@ import { StudentNote, MindMapData, User } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MindMapEditor } from '@/components/student/MindMapEditor'
-import { RichTextEditor } from '@/components/RichTextEditor'
+import { RichTextEditor, FONT_SIZES, FONT_FAMILIES } from '@/components/RichTextEditor'
 import { FormatToolButton } from '@/components/rich-text-format'
 import {
   Plus,
@@ -35,6 +35,8 @@ import {
   Underline,
   List,
   ListOrdered,
+  Heading1,
+  Heading2,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -42,6 +44,13 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { NewsPanel } from '@/components/student/NewsPanel'
 import pb from '@/lib/pocketbase/client'
@@ -49,22 +58,21 @@ import '@/styles/3d-effects.css'
 
 const emptyMindMap: MindMapData = { nodes: [], connections: [] }
 
+/**
+ * Decodifica entidades HTML (&nbsp; &amp; &lt; ...) em texto normal. Os valores
+ * vêm do próprio conteúdo da nota e são sempre renderizados como TEXTO pelo
+ * React (nunca como HTML), então decodificar aqui é seguro.
+ */
+const decodeEntities = (html: string) => {
+  const el = document.createElement('textarea')
+  el.innerHTML = html
+  return el.value
+}
+
 const stripHtml = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, ' ')
+  decodeEntities(html.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim()
-
-/**
- * Comando de formatação da toolbar do Caderno. A barra vive fora do
- * contentEditable: devolve o foco à área editável antes de aplicar o comando
- * (execCommand atua no elemento com foco).
- */
-const execFormatNoop = (command: string, value?: string) => {
-  const editor = document.querySelector<HTMLElement>('[data-note-editor="true"]')
-  if (editor) editor.focus()
-  document.execCommand(command, false, value)
-}
 
 export default function StudentNotebook() {
   const { user } = useAuth()
@@ -82,6 +90,15 @@ export default function StudentNotebook() {
   const [query, setQuery] = useState('')
 
   useTrackAccess('Caderno Virtual')
+
+  // Comando da toolbar: foca o contentEditable, aplica e sincroniza o HTML
+  // resultante de volta ao estado (execCommand programático não dispara onInput).
+  const execFormat = (command: string, value?: string) => {
+    const editor = document.querySelector<HTMLElement>('[data-note-editor="true"]')
+    if (editor) editor.focus()
+    document.execCommand(command, false, value)
+    if (editor) setContent(editor.innerHTML)
+  }
 
   const loadNotes = useCallback(async () => {
     if (!user) return
@@ -438,57 +455,115 @@ export default function StudentNotebook() {
                     className="m-0 min-w-0 flex-1 px-5 pb-8 sm:px-10 md:px-12"
                   >
                     <div className="max-w-[720px]">
-                      {/* Barra de formatação compacta, arredondada, fora do contentEditable */}
-                      <div className="mb-3 flex flex-wrap items-center gap-1 rounded-full border border-[#E6E0D2] bg-[#FBFAF6] px-2 py-1">
-                        <FormatToolButton title="Negrito" onClick={() => execFormatNoop('bold')}>
+                      {/* Barra de formatação compacta, arredondada, fora do contentEditable.
+                          rounded-[14px] (não pill): permite quebrar em 2 linhas (flex-wrap) */}
+                      <div className="mb-3 flex flex-wrap items-center gap-1 rounded-[14px] border border-[#E6E0D2] bg-[#FBFAF6] px-2 py-1">
+                        <FormatToolButton title="Negrito" onClick={() => execFormat('bold')}>
                           <Bold className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
-                        <FormatToolButton title="Itálico" onClick={() => execFormatNoop('italic')}>
+                        <FormatToolButton title="Itálico" onClick={() => execFormat('italic')}>
                           <Italic className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <FormatToolButton
                           title="Sublinhado"
-                          onClick={() => execFormatNoop('underline')}
+                          onClick={() => execFormat('underline')}
                         >
                           <Underline className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <div className="mx-1 h-5 w-px bg-[#E6E0D2]" aria-hidden="true" />
                         <FormatToolButton
+                          title="Título 1"
+                          onClick={() => execFormat('formatBlock', 'H1')}
+                        >
+                          <Heading1 className="h-4 w-4" aria-hidden="true" />
+                        </FormatToolButton>
+                        <FormatToolButton
+                          title="Título 2"
+                          onClick={() => execFormat('formatBlock', 'H2')}
+                        >
+                          <Heading2 className="h-4 w-4" aria-hidden="true" />
+                        </FormatToolButton>
+                        <div className="mx-1 h-5 w-px bg-[#E6E0D2]" aria-hidden="true" />
+                        <FormatToolButton
                           title="Lista com marcadores"
-                          onClick={() => execFormatNoop('insertUnorderedList')}
+                          onClick={() => execFormat('insertUnorderedList')}
                         >
                           <List className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <FormatToolButton
                           title="Lista numerada"
-                          onClick={() => execFormatNoop('insertOrderedList')}
+                          onClick={() => execFormat('insertOrderedList')}
                         >
                           <ListOrdered className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <div className="mx-1 h-5 w-px bg-[#E6E0D2]" aria-hidden="true" />
                         <FormatToolButton
                           title="Alinhar à esquerda"
-                          onClick={() => execFormatNoop('justifyLeft')}
+                          onClick={() => execFormat('justifyLeft')}
                         >
                           <AlignLeft className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <FormatToolButton
                           title="Centralizar"
-                          onClick={() => execFormatNoop('justifyCenter')}
+                          onClick={() => execFormat('justifyCenter')}
                         >
                           <AlignCenter className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <FormatToolButton
                           title="Alinhar à direita"
-                          onClick={() => execFormatNoop('justifyRight')}
+                          onClick={() => execFormat('justifyRight')}
                         >
                           <AlignRight className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
+                        <div className="mx-1 h-5 w-px bg-[#E6E0D2]" aria-hidden="true" />
+                        <Select onValueChange={(v) => execFormat('fontSize', v)}>
+                          <SelectTrigger
+                            aria-label="Tamanho da fonte"
+                            className="h-8 w-[108px] rounded-full border-none bg-white text-xs text-[#5C574B] shadow-none hover:bg-[#F1ECE0]"
+                          >
+                            <SelectValue placeholder="Tamanho" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FONT_SIZES.map((s) => (
+                              <SelectItem key={s.value} value={s.value}>
+                                {s.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Select onValueChange={(v) => execFormat('fontName', v)}>
+                          <SelectTrigger
+                            aria-label="Fonte do texto"
+                            className="h-8 w-[130px] rounded-full border-none bg-white text-xs text-[#5C574B] shadow-none hover:bg-[#F1ECE0]"
+                          >
+                            <SelectValue placeholder="Fonte" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FONT_FAMILIES.map((f) => (
+                              <SelectItem key={f.value} value={f.value}>
+                                {f.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <label
+                          className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium text-[#5C574B] transition-colors hover:bg-[#F1ECE0]"
+                          title="Cor do texto"
+                        >
+                          Cor
+                          <input
+                            type="color"
+                            aria-label="Cor do texto"
+                            onChange={(e) => execFormat('foreColor', e.target.value)}
+                            className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent"
+                          />
+                        </label>
                       </div>
                       <RichTextEditor
                         value={content}
                         onChange={setContent}
                         variant="plain"
+                        hideToolbar
                         editorRef={(el) => {
                           if (el) el.dataset.noteEditor = 'true'
                         }}

@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { SquareLogo } from '@/components/ui/Logos'
 import { toast } from '@/hooks/use-toast'
 import pb from '@/lib/pocketbase/client'
+import { withUtms } from '@/lib/utm'
 import { Loader2 } from 'lucide-react'
 
 export default function Login() {
@@ -19,15 +20,21 @@ export default function Login() {
   const [pass, setPass] = useState('')
   const [loading, setLoading] = useState(false)
   const redirectTo = searchParams.get('redirect')
+  // Compra avulsa de revista: ?buyEdition=<id> — após logar, o checkout avulso
+  // daquela edição abre sozinho (nunca tela de planos).
+  const buyEditionId = searchParams.get('buyEdition')
   // Guarda de sessão (src/lib/auth-guard.ts): redireciona para cá com
   // ?expired=1 quando o token expirou e o authRefresh não conseguiu renovar.
   const sessaoExpirou = searchParams.get('expired') === '1'
 
   // Repassa a origem (?redirect=) para o cadastro, para que a volta pós-login
-  // seja mantida também no fluxo de criar conta.
-  const registerHref = redirectTo
-    ? `/register?redirect=${encodeURIComponent(redirectTo)}`
-    : '/register'
+  // seja mantida também no fluxo de criar conta. Com buyEdition, o destino do
+  // cadastro mantém o parâmetro (e as UTMs) para continuar a compra.
+  const registerHref = buyEditionId
+    ? withUtms(`/register?buyEdition=${buyEditionId}`, window.location.search)
+    : redirectTo
+      ? `/register?redirect=${encodeURIComponent(redirectTo)}`
+      : '/register'
 
   // Mostra o aviso de sessão expirada uma única vez, ao montar a tela.
   useEffect(() => {
@@ -57,7 +64,13 @@ export default function Login() {
       })
     } else {
       toast({ title: t('auth.login.welcome') })
-      if (redirectTo) {
+      if (buyEditionId) {
+        // Compra avulsa: logado → checkout avulso da edição abre sozinho.
+        const params = new URLSearchParams(window.location.search)
+        params.delete('buyEdition')
+        const qs = params.toString()
+        navigate(`/plataforma/revista/${buyEditionId}?checkout=1${qs ? `&${qs}` : ''}`)
+      } else if (redirectTo) {
         navigate(redirectTo)
       } else {
         const record = pb.authStore.record as { role?: string } | null

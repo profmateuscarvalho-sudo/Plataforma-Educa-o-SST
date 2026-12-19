@@ -20,6 +20,8 @@ import { SubscriptionCheckoutModal } from '@/components/SubscriptionCheckoutModa
 import { RegisterErrorBoundary } from '@/components/RegisterErrorBoundary'
 import { trackMeta } from '@/lib/meta-pixel'
 import { useRegisterError } from '@/hooks/use-register-error'
+import { BuyEditionSummary } from '@/components/magazine/BuyEditionSummary'
+import { withUtms } from '@/lib/utm'
 
 const REGISTER_DRAFT_KEY = 'educacaosst_register_draft'
 
@@ -75,6 +77,10 @@ function RegisterFormContent() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
   const planId = searchParams.get('planId') || undefined
+  // Compra avulsa de revista: ?buyEdition=<id> na URL transforma o cadastro em
+  // um resumo fixo da compra (capa + "Revista Nº X — R$ …"), sem seletor de
+  // planos; após criar a conta o checkout avulso daquela edição abre sozinho.
+  const buyEditionId = searchParams.get('buyEdition')
   // Quando o cadastro vem com planId (usuário já escolheu o plano em /assinar,
   // /planos etc.), o plano NÃO pode ser trocado: a tela mostra só o resumo dele.
   const planoFixo = Boolean(planId)
@@ -198,8 +204,6 @@ function RegisterFormContent() {
       chosenPlan = plans.find((p) => p.name.toLowerCase().includes('free') || p.price === 0)
     }
 
-    const effectivePlanId = chosenPlan?.id || planId
-
     setLoading(true)
     const { error } = await signUp(
       name,
@@ -232,8 +236,14 @@ function RegisterFormContent() {
         description: t('auth.register.successDesc'),
       })
 
-      // Se plano pago foi escolhido, abrir checkout modal diretamente sem passar pelo Free
-      if (planoFixo && planoEscolhido) {
+      // Compra avulsa de revista: conta criada → checkout avulso da edição abre
+      // sozinho (nunca tela de planos). UTMs seguem na URL.
+      if (buyEditionId) {
+        const params = new URLSearchParams(window.location.search)
+        params.delete('buyEdition')
+        const qs = params.toString()
+        navigate(`/plataforma/revista/${buyEditionId}?checkout=1${qs ? `&${qs}` : ''}`)
+      } else if (planoFixo && planoEscolhido) {
         // Plano veio fixo na URL: checkout do plano exato escolhido (Free vai direto ao destino)
         if ((planoEscolhido.price || 0) > 0) {
           setCheckoutPlan(planoEscolhido)
@@ -282,9 +292,17 @@ function RegisterFormContent() {
 
         <div className="pt-6">
           <form onSubmit={handleRegister} className="space-y-5">
-            {/* Escolha do Plano — ou resumo fixo quando o plano já veio na URL */}
+            {/* Escolha do Plano — ou resumo fixo quando o plano já veio na URL.
+                Com ?buyEdition=<id> o resumo é da compra avulsa da edição. */}
             <div className="space-y-2">
-              {planoFixo ? (
+              {buyEditionId ? (
+                <>
+                  <Label className="text-xs font-bold uppercase tracking-wider text-[#1C1B18]">
+                    Sua compra
+                  </Label>
+                  <BuyEditionSummary magazineId={buyEditionId} />
+                </>
+              ) : planoFixo ? (
                 <>
                   <Label className="text-xs font-bold uppercase tracking-wider text-[#1C1B18]">
                     Plano escolhido
@@ -599,7 +617,13 @@ function RegisterFormContent() {
               <p className="text-sm text-[#5F5A4F]">
                 {t('auth.register.hasAccount')}{' '}
                 <Link
-                  to={redirectTo ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+                  to={
+                    buyEditionId
+                      ? withUtms(`/login?buyEdition=${buyEditionId}`, window.location.search)
+                      : redirectTo
+                        ? `/login?redirect=${encodeURIComponent(redirectTo)}`
+                        : '/login'
+                  }
                   className="text-[#1C1B18] font-bold hover:underline"
                 >
                   {t('auth.register.login')}

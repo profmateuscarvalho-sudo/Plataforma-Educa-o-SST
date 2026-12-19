@@ -7,6 +7,7 @@ import {
   createStudentNote,
   updateStudentNote,
   deleteStudentNote,
+  setNotePinned,
   setNotePublic,
   getSharedNotes,
 } from '@/services/student-notes'
@@ -28,6 +29,7 @@ import {
   Globe,
   Eye,
   X,
+  Pin,
   ChevronLeft,
   Search,
   Bold,
@@ -83,6 +85,21 @@ const stripHtml = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
+/** Nota é "mapa mental" quando tem nós no itinerary_data; senão, é texto. */
+const ehMapa = (n: StudentNote) => {
+  const raw = n.itinerary_data as MindMapData | null | undefined
+  return !!raw && Array.isArray(raw.nodes) && raw.nodes.length > 0
+}
+
+type NotaFiltro = 'todas' | 'texto' | 'mapas' | 'fixadas'
+
+const FILTROS: { value: NotaFiltro; label: string }[] = [
+  { value: 'todas', label: 'Todas' },
+  { value: 'texto', label: 'Texto' },
+  { value: 'mapas', label: 'Mapas' },
+  { value: 'fixadas', label: 'Fixadas' },
+]
+
 export default function StudentNotebook() {
   const { user, signOut } = useAuth()
   const { toast } = useToast()
@@ -98,6 +115,11 @@ export default function StudentNotebook() {
   const [viewingShared, setViewingShared] = useState<StudentNote | null>(null)
   const [tab, setTab] = useState('minhas')
   const [query, setQuery] = useState('')
+  const [filtro, setFiltro] = useState<NotaFiltro>('todas')
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
+  const [addingTag, setAddingTag] = useState(false)
+  const [pinningId, setPinningId] = useState<string | null>(null)
 
   useTrackAccess('Caderno Virtual')
 
@@ -138,15 +160,25 @@ export default function StudentNotebook() {
 
   const selected = notes.find((n) => n.id === selectedId) || null
 
-  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo).
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
   const busca = query.trim().toLowerCase()
   const notaCasaBusca = (n: StudentNote) =>
     !busca ||
     (n.title || '').toLowerCase().includes(busca) ||
     stripHtml(n.content || '')
       .toLowerCase()
-      .includes(busca)
-  const filteredNotes = notes.filter(notaCasaBusca)
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const filteredShared = sharedNotes.filter(notaCasaBusca)
 
   useEffect(() => {
@@ -155,10 +187,12 @@ export default function StudentNotebook() {
       setContent(selected.content || '')
       const raw = selected.itinerary_data as any
       setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
     } else {
       setTitle('')
       setContent('')
       setMindMap(emptyMindMap)
+      setTags([])
     }
   }, [selectedId, notes])
 
@@ -167,6 +201,7 @@ export default function StudentNotebook() {
     setTitle('')
     setContent('')
     setMindMap(emptyMindMap)
+    setTags([])
   }
 
   const handleSave = async () => {
@@ -177,11 +212,21 @@ export default function StudentNotebook() {
     }
     setSaving(true)
     try {
+      // Etiquetas: texto curto, sem duplicadas (comparação sem maiúsculas), máx. 10.
+      const tagsLimpas = Array.from(
+        new Map(
+          tags
+            .map((t) => t.trim().replace(/\s+/g, ' ').slice(0, 40))
+            .filter(Boolean)
+            .map((t) => [t.toLowerCase(), t] as const),
+        ).values(),
+      ).slice(0, 10)
       const payload = {
         user: user.id,
         title: title.trim() || 'Sem título',
         content,
         itinerary_data: mindMap,
+        tags: tagsLimpas,
       }
       if (selectedId) {
         await updateStudentNote(selectedId, payload)
@@ -225,6 +270,30 @@ export default function StudentNotebook() {
       setSharingId(null)
     }
   }
+
+  const handleTogglePin = async (note: StudentNote) => {
+    setPinningId(note.id)
+    try {
+      await setNotePinned(note.id, !note.pinned)
+      await loadNotes()
+      toast({ title: note.pinned ? 'Nota desafixada.' : 'Nota fixada no topo.' })
+    } catch {
+      toast({ title: 'Erro ao fixar nota.', variant: 'destructive' })
+    } finally {
+      setPinningId(null)
+    }
+  }
+
+  const addTag = () => {
+    const t = tagDraft.trim().replace(/\s+/g, ' ').slice(0, 40)
+    if (t && tags.length < 10 && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      setTags([...tags, t])
+    }
+    setTagDraft('')
+    setAddingTag(false)
+  }
+
+  const removeTag = (t: string) => setTags(tags.filter((x) => x !== t))
 
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString('pt-BR', {
@@ -358,6 +427,29 @@ export default function StudentNotebook() {
                     {filteredNotes.length}
                   </span>
                 </div>
+                {/* Filtros em pílulas (PARTE 2A) */}
+                <div
+                  className="mb-3 flex flex-wrap gap-1.5"
+                  role="group"
+                  aria-label="Filtrar notas"
+                >
+                  {FILTROS.map((f) => (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={() => setFiltro(f.value)}
+                      aria-pressed={filtro === f.value}
+                      className={cn(
+                        'rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        filtro === f.value
+                          ? 'border-[#1F3A2E] bg-[#1F3A2E] text-white'
+                          : 'border-[#E6E0D2] bg-white text-[#7F7869] hover:bg-[#F6F3EC]',
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="max-h-[70dvh] space-y-3 overflow-y-auto pr-1">
                   {filteredNotes.length === 0 ? (
                     <div className="rounded-[14px] border border-[#E6E0D2] bg-white px-4 py-10 text-center">
@@ -366,45 +458,96 @@ export default function StudentNotebook() {
                         className="mx-auto mb-2 h-6 w-6 text-[#B9B2A0]"
                       />
                       <p className="text-sm text-muted-foreground">
-                        {notes.length === 0 ? 'Nenhuma nota ainda.' : 'Nada encontrado na busca.'}
+                        {notes.length === 0
+                          ? 'Nenhuma nota ainda.'
+                          : busca
+                            ? 'Nada encontrado na busca.'
+                            : 'Nenhuma nota neste filtro.'}
                       </p>
                     </div>
                   ) : (
                     filteredNotes.map((n) => {
                       const aberta = selectedId === n.id
                       const trecho = stripHtml(n.content || '')
+                      const noteTags = (n.tags || []).filter(Boolean)
+                      const visiveis = noteTags.slice(0, 2)
+                      const rotulo = n.title || 'Sem título'
                       return (
-                        <button
+                        <div
                           key={n.id}
-                          type="button"
-                          onClick={() => setSelectedId(n.id)}
-                          aria-current={aberta ? 'true' : undefined}
                           className={cn(
-                            'w-full rounded-[14px] border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'relative w-full rounded-[14px] border p-4 pr-11 transition-colors',
                             aberta
                               ? 'border-[#F1DDA6] bg-[#FFF6DC]'
                               : 'border-[#E6E0D2] bg-white hover:border-[#D8D0BC]',
                           )}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
-                              {n.title || 'Sem título'}
-                            </p>
-                            <span className="shrink-0 text-[11px] tabular-nums text-[#7F7869]">
-                              {formatDate(n.updated)}
-                            </span>
-                          </div>
-                          {trecho && (
-                            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#7F7869]">
-                              {trecho}
-                            </p>
-                          )}
-                          {n.is_public && (
-                            <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#E3F1E9] px-2 py-0.5 text-[10px] font-semibold text-[#1F6B4A]">
-                              <Globe className="h-3 w-3" aria-hidden="true" /> Compartilhada
-                            </span>
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(n.id)}
+                            aria-current={aberta ? 'true' : undefined}
+                            className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
+                                {rotulo}
+                              </p>
+                              <span className="shrink-0 text-[11px] tabular-nums text-[#7F7869]">
+                                {formatDate(n.updated)}
+                              </span>
+                            </div>
+                            {trecho && (
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#7F7869]">
+                                {trecho}
+                              </p>
+                            )}
+                            {visiveis.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {visiveis.map((t) => (
+                                  <span
+                                    key={t}
+                                    className="rounded-full bg-[#F1ECE0] px-2 py-0.5 text-[10px] font-medium text-[#7F7869]"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                                {noteTags.length > visiveis.length && (
+                                  <span className="rounded-full bg-[#F1ECE0] px-2 py-0.5 text-[10px] font-medium text-[#7F7869]">
+                                    +{noteTags.length - visiveis.length}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {n.is_public && (
+                              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#E3F1E9] px-2 py-0.5 text-[10px] font-semibold text-[#1F6B4A]">
+                                <Globe className="h-3 w-3" aria-hidden="true" /> Compartilhada
+                              </span>
+                            )}
+                          </button>
+                          {/* Alfinete: fixar/desafixar (PARTE 2A). Fora do botão
+                              principal para não aninhar botões (HTML inválido). */}
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePin(n)}
+                            disabled={pinningId === n.id}
+                            title={n.pinned ? 'Desafixar nota' : 'Fixar nota'}
+                            aria-label={
+                              n.pinned ? `Desafixar nota ${rotulo}` : `Fixar nota ${rotulo}`
+                            }
+                            aria-pressed={!!n.pinned}
+                            className={cn(
+                              'absolute right-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              n.pinned
+                                ? 'bg-[#FBBF2D]/25 text-[#A97F14]'
+                                : 'text-[#B9B2A0] hover:bg-[#F6F3EC] hover:text-[#7F7869]',
+                            )}
+                          >
+                            <Pin
+                              className={cn('h-3.5 w-3.5', n.pinned && 'fill-current')}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </div>
                       )
                     })
                   )}
@@ -496,6 +639,58 @@ export default function StudentNotebook() {
                       aria-label="Título da nota"
                       className="h-auto rounded-none border-none bg-transparent px-0 font-serif text-2xl font-semibold text-foreground shadow-none placeholder:text-[#B9B2A0] focus-visible:ring-0 md:text-[38px] md:leading-tight"
                     />
+                  </div>
+
+                  {/* Etiquetas da nota (PARTE 2A): chips com × + botão "+ etiqueta" */}
+                  <div className="px-5 pt-1 sm:px-10 md:px-12">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {tags.map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#F1ECE0] py-0.5 pl-2.5 pr-1 text-xs font-medium text-[#5C574B]"
+                        >
+                          {t}
+                          <button
+                            type="button"
+                            onClick={() => removeTag(t)}
+                            aria-label={`Remover etiqueta ${t}`}
+                            className="flex h-4 w-4 items-center justify-center rounded-full text-[#7F7869] transition-colors hover:bg-[#E6E0D2] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                      {addingTag ? (
+                        <Input
+                          value={tagDraft}
+                          onChange={(e) => setTagDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              addTag()
+                            } else if (e.key === 'Escape') {
+                              setTagDraft('')
+                              setAddingTag(false)
+                            }
+                          }}
+                          onBlur={addTag}
+                          autoFocus
+                          maxLength={40}
+                          aria-label="Nova etiqueta"
+                          placeholder="Nome da etiqueta"
+                          className="h-7 w-36 rounded-full border-[#E6E0D2] bg-white text-xs"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAddingTag(true)}
+                          disabled={tags.length >= 10}
+                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#D8D0BC] px-2.5 py-0.5 text-xs font-medium text-[#7F7869] transition-colors hover:bg-[#F6F3EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                        >
+                          <Plus className="h-3 w-3" aria-hidden="true" /> etiqueta
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Barra de formatação + conteúdo */}

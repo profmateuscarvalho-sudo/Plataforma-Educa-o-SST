@@ -20,6 +20,11 @@ export const deleteStudentNote = async (id: string) => {
   await pb.collection('student_notes').delete(id)
 }
 
+/** Fixes/unfixes a note (pinned notes appear first in the list). */
+export const setNotePinned = async (id: string, pinned: boolean) => {
+  return await pb.collection('student_notes').update<StudentNote>(id, { pinned })
+}
+
 /** Toggles the public sharing state of a note. */
 export const setNotePublic = async (id: string, isPublic: boolean) => {
   return await pb.collection('student_notes').update<StudentNote>(id, {

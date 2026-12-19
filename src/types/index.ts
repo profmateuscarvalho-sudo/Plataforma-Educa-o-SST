@@ -430,6 +430,10 @@ export interface StudentNote extends RecordModel {
   itinerary_data: MindMapData | ItineraryStep[] | null
   is_public?: boolean
   shared_at?: string
+  /** Etiquetas curtas (lista de textos). */
+  tags?: string[] | null
+  /** Nota fixada no topo da lista. */
+  pinned?: boolean
   expand?: { user?: User }
 }
 

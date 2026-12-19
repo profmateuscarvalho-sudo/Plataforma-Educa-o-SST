@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T00:34:40.783Z",
+  "generatedAt": "2026-12-19T01:00:22.620Z",
   "collections": [
     {
       "name": "users",
@@ -2286,6 +2286,18 @@
         {
           "name": "shared_at",
           "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pinned",
+          "type": "bool",
           "required": false,
           "system": false
         }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T21:11:00.289Z",
+  "generatedAt": "2026-12-19T23:57:14.341Z",
   "collections": [
     {
       "name": "users",
@@ -4985,6 +4985,150 @@
           "type": "file",
           "required": false,
           "system": false
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "sst_agenda",
+      "type": "base",
+      "apiRules": {
+        "list": "(status = \"publicado\" || (@request.auth.id != \"\" && (submitted_by = @request.auth.id || @request.auth.role = \"admin\")))",
+        "view": "(status = \"publicado\" || (@request.auth.id != \"\" && (submitted_by = @request.auth.id || @request.auth.role = \"admin\")))",
+        "create": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || (@request.body.submitted_by = @request.auth.id && @request.body.status:isset = false))",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "title",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "organizer",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Congresso",
+            "Feira",
+            "Seminário",
+            "Workshop",
+            "Webinar ou live",
+            "Curso",
+            "Campanha ou data comemorativa",
+            "Outro"
+          ]
+        },
+        {
+          "name": "start_date",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "end_date",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mode",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Presencial", "Online", "Híbrido"]
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "uf",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "venue",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "price",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Gratuito", "Pago"]
+        },
+        {
+          "name": "image",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "featured",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pendente", "publicado", "recusado"]
+        },
+        {
+          "name": "submitted_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "contact_email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",

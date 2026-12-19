@@ -55,18 +55,18 @@ migrate(
       jaExiste = false
     }
     if (!jaExiste) {
+      // PONTO CRÍTICO (causa da falha anterior): criar a coleção e TODOS os
+      // campos primeiro, SEM regras; só DEPOIS gravar as regras que citam
+      // "author" — a validação de regra acontece no app.save com os campos
+      // já persistidos, evitando "unknown field author".
       var col = new Collection({
         type: 'base',
         name: 'column_articles',
-        listRule: '@request.auth.id != ""',
-        viewRule: '@request.auth.id != ""',
-        // O autor cria só o próprio artigo e só como rascunho/devolvido.
-        createRule:
-          '@request.auth.id != "" && @request.body.author = @request.auth.id && (@request.auth.role = "admin" || @request.body.status = "rascunho" || @request.body.status = "devolvido")',
-        // O autor edita só o próprio artigo e só enquanto está em rascunho/devolvido.
-        updateRule:
-          '@request.auth.id != "" && (@request.auth.role = "admin" || (author = @request.auth.id && (status = "rascunho" || status = "devolvido")))',
-        deleteRule: '@request.auth.role = "admin"',
+        listRule: null,
+        viewRule: null,
+        createRule: null,
+        updateRule: null,
+        deleteRule: null,
         fields: [
           new RelationField({
             name: 'author',
@@ -98,11 +98,14 @@ migrate(
       app.save(col)
       console.log('[0193] coleção column_articles criada')
 
-      // Índices via SQL (padrão da 0146 — Collection não suporta .set('indexes')).
+      // Índices via SQL com as colunas FÍSICAS da tabela (padrão da 0166):
+      // a coluna do campo relation "author" é author_id; text simples vira
+      // coluna com o nome do campo. CREATE INDEX com nome de campo de relação
+      // falha com "no such column".
       app
         .db()
         .newQuery(
-          'CREATE INDEX IF NOT EXISTS idx_column_articles_author ON column_articles (author)',
+          'CREATE INDEX IF NOT EXISTS idx_column_articles_author ON column_articles (author_id)',
         )
         .execute()
       app
@@ -111,6 +114,24 @@ migrate(
           'CREATE INDEX IF NOT EXISTS idx_column_articles_status ON column_articles (status)',
         )
         .execute()
+
+      // Regras de acesso — gravadas SÓ DEPOIS da coleção com todos os campos
+      // existir (a validação da regra consulta o schema persistido; é isso
+      // que falhou na rodada anterior com "unknown field author").
+      var comRegras = app.findCollectionByNameOrId('column_articles')
+      comRegras.listRule =
+        '@request.auth.id != "" && (@request.auth.role = "admin" || author = @request.auth.id)'
+      comRegras.viewRule =
+        '@request.auth.id != "" && (@request.auth.role = "admin" || author = @request.auth.id)'
+      // O autor cria só o próprio artigo e só como rascunho ou devolvido.
+      comRegras.createRule =
+        '@request.auth.id != "" && @request.body.author = @request.auth.id && (@request.auth.role = "admin" || @request.body.status = "rascunho" || @request.body.status = "devolvido")'
+      // O autor edita só o próprio artigo e só enquanto rascunho/devolvido.
+      comRegras.updateRule =
+        '@request.auth.id != "" && (@request.auth.role = "admin" || (author = @request.auth.id && (status = "rascunho" || status = "devolvido")))'
+      comRegras.deleteRule = '@request.auth.id != "" && @request.auth.role = "admin"'
+      app.save(comRegras)
+      console.log('[0193] regras de acesso de column_articles gravadas')
     }
   },
   (app) => {

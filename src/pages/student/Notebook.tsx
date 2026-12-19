@@ -10,8 +10,8 @@ import {
   setNotePublic,
   getSharedNotes,
 } from '@/services/student-notes'
-import { Link } from 'react-router-dom'
-import { StudentNote, MindMapData, User } from '@/types'
+import { Link, useNavigate } from 'react-router-dom'
+import { StudentNote, MindMapData, User as UserType } from '@/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MindMapEditor } from '@/components/student/MindMapEditor'
@@ -40,6 +40,8 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  LogOut,
+  User,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
@@ -52,6 +54,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { NewsPanel } from '@/components/student/NewsPanel'
 import pb from '@/lib/pocketbase/client'
 import '@/styles/3d-effects.css'
@@ -75,8 +84,9 @@ const stripHtml = (html: string) =>
     .trim()
 
 export default function StudentNotebook() {
-  const { user } = useAuth()
+  const { user, signOut } = useAuth()
   const { toast } = useToast()
+  const navigate = useNavigate()
   const [notes, setNotes] = useState<StudentNote[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
@@ -271,7 +281,7 @@ export default function StudentNotebook() {
               </TabsTrigger>
             </TabsList>
 
-            {/* Direita: busca em pílula + botão amarelo "+ Nova nota" */}
+            {/* Direita: busca em pílula + botão amarelo "+ Nova nota" + avatar com menu */}
             <div className="ml-auto flex items-center gap-3">
               <div className="relative w-full sm:w-[220px] lg:w-[300px]">
                 <Search
@@ -293,6 +303,45 @@ export default function StudentNotebook() {
               >
                 <Plus className="mr-1.5 h-4 w-4" /> Nova nota
               </Button>
+
+              {/* Avatar com o mesmo menu do layout (Meu Perfil / Sair), já que
+                  a barra antiga do topo fica escondida nesta rota */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Menu do usuário: ${user?.name || ''}`}
+                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Avatar className="h-9 w-9 border border-[#E6E0D2]">
+                      {user?.avatar ? (
+                        <AvatarImage
+                          src={pb.files.getUrl(user, user.avatar)}
+                          alt={user.name}
+                          className="object-cover"
+                        />
+                      ) : null}
+                      <AvatarFallback className="bg-[#FDBE2D] text-xs font-bold text-[#1C1B18]">
+                        {user?.name?.charAt(0).toUpperCase() || '?'}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem onClick={() => navigate('/plataforma/perfil')}>
+                    <User className="mr-2 h-4 w-4" /> Meu Perfil
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => {
+                      signOut()
+                      navigate('/')
+                    }}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" /> Sair
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
@@ -625,7 +674,7 @@ function SharedNotesList({
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
       {notes.map((n) => {
-        const author = n.expand?.user as User | undefined
+        const author = n.expand?.user as UserType | undefined
         const preview = stripHtml(n.content || '')
         return (
           <div
@@ -680,7 +729,7 @@ function SharedNotesList({
 }
 
 function SharedNoteModal({ note, onClose }: { note: StudentNote; onClose: () => void }) {
-  const author = note.expand?.user as User | undefined
+  const author = note.expand?.user as UserType | undefined
   return (
     <div
       className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"

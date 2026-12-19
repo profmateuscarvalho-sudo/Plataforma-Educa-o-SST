@@ -47,13 +47,15 @@ export default function StudentLayout() {
     navigate('/')
   }
 
-  // No Hub (/plataforma) a página já renderiza o HubHeader próprio — a barra
-  // antiga do layout fica escondida só nessa rota exata.
-  const isHub = location.pathname === '/plataforma'
+  // No Hub (/plataforma) e no Caderno (/plataforma/caderno) a página já
+  // renderiza o próprio cabeçalho — a barra antiga do layout fica escondida
+  // nessas rotas exatas.
+  const pathname = location.pathname
+  const hideTopbar = pathname === '/plataforma' || pathname === '/plataforma/caderno'
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
-      {!isHub && (
+      {!hideTopbar && (
         <header className="h-16 bg-card sticky top-0 z-40 flex items-center justify-between px-4 md:px-8 border-b border-border shadow-[0_2px_8px_rgba(28,27,24,0.03)]">
           <Link
             to="/plataforma"

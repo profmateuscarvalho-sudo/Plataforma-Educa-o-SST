@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -30,6 +30,9 @@ import { formatBRL, priceForEdition, fetchMagazinePricing } from '@/lib/magazine
 import { formatCpf, sanitizeCpf, validateCpf } from '@/lib/cpf'
 import { tokenizeCardDetailed } from '@/lib/ipag'
 import { detectCardBrand } from '@/lib/card-brand'
+import { trackMeta } from '@/lib/meta-pixel'
+import { extractMagazineIssueNumber } from '@/lib/magazine-utils'
+import type { Magazine } from '@/types'
 
 interface CheckoutModalProps {
   open?: boolean
@@ -122,12 +125,45 @@ export function CheckoutModal({
     let alive = true
     fetchMagazinePricing()
       .then((p) => alive && setMagazinePrice(priceForEdition(p, magazineId as string)))
+      .catch(() => alive && setMagazinePrice(baseDisplayPrice))
+    return () => {
+      alive = false
+    }
+  }, [isMagazine, magazineId, baseDisplayPrice])
+  const displayPrice = isMagazine ? (magazinePrice ?? baseDisplayPrice) : baseDisplayPrice
+  // Título da edição (para o número real no Pixel: "Revista Nº X").
+  const [magazineTitle, setMagazineTitle] = useState('')
+  useEffect(() => {
+    if (!isMagazine || !magazineId) return
+    let alive = true
+    pb.collection('magazines')
+      .getOne<Magazine>(magazineId)
+      .then((m) => alive && setMagazineTitle(m.title || ''))
       .catch(() => {})
     return () => {
       alive = false
     }
   }, [isMagazine, magazineId])
-  const displayPrice = isMagazine ? (magazinePrice ?? baseDisplayPrice) : baseDisplayPrice
+  const magazineContentName = useMemo(() => {
+    const issue = extractMagazineIssueNumber(magazineTitle, '')
+    return issue ? `Revista Nº ${issue}` : 'Revista Educação SST'
+  }, [magazineTitle])
+  // InitiateCheckout — UMA vez por abertura do checkout avulso da revista.
+  const initiateFiredRef = useRef(false)
+  useEffect(() => {
+    if (!isModalOpen) initiateFiredRef.current = false
+  }, [isModalOpen])
+  useEffect(() => {
+    if (!isModalOpen || !isMagazine || initiateFiredRef.current) return
+    if (magazinePrice === null || !magazineTitle) return
+    initiateFiredRef.current = true
+    trackMeta('InitiateCheckout', {
+      content_name: magazineContentName,
+      content_type: 'product',
+      value: displayPrice,
+      currency: 'BRL',
+    })
+  }, [isModalOpen, isMagazine, magazinePrice, magazineTitle, magazineContentName, displayPrice])
   // Reserva: o preço exibido é o devolvido pelo servidor na rota de horários
   // (price ou price_subscriber conforme o nível do usuário logado) — o cliente
   // NUNCA recalcula o desconto de 30%; o cobrado é recalculado no servidor.
@@ -258,6 +294,22 @@ export function CheckoutModal({
         if (!isSubscribed) return
         if (paymentRecord.status === 'paid') {
           clearInterval(interval)
+          // Purchase no navegador (Meta Pixel) — deduplicado com a CAPI do
+          // webhook pelo mesmo event_id = id do pedido.
+          if (isMagazine) {
+            const paidValue =
+              Number((paymentRecord as Record<string, unknown>).amount) || displayPrice
+            trackMeta(
+              'Purchase',
+              {
+                content_name: magazineContentName,
+                content_type: 'product',
+                value: paidValue,
+                currency: 'BRL',
+              },
+              activePaymentId,
+            )
+          }
           await refreshUser()
           onPaid?.()
           setIsSuccess(true)
@@ -468,6 +520,20 @@ export function CheckoutModal({
         },
       )
       if (response && (response.status === 'approved' || response.status === 'paid')) {
+        // Purchase no navegador (Meta Pixel) — event_id = id do pedido (igual
+        // ao que o webhook envia na CAPI, para deduplicar na Meta).
+        if (isMagazine && response.payment_id) {
+          trackMeta(
+            'Purchase',
+            {
+              content_name: magazineContentName,
+              content_type: 'product',
+              value: finalPrice,
+              currency: 'BRL',
+            },
+            String(response.payment_id),
+          )
+        }
         if (isReserva) onPaid?.()
         else await refreshUser()
         setIsSuccess(true)

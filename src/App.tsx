@@ -83,6 +83,7 @@ import AdminAgentHub from './pages/admin/AgentHub'
 import AdminProfessionalTags from './pages/admin/ProfessionalTags'
 import AdminKnowledgeBase from './pages/admin/KnowledgeBase'
 import AdminTermoColunista from './pages/admin/TermoColunista'
+import AdminColunistas from './pages/admin/Colunistas'
 import DiaDoTst from './pages/DiaDoTst'
 import AdminDiaTst from './pages/admin/DiaTst'
 import Convite from './pages/Convite'
@@ -201,6 +202,7 @@ const App = () => (
               <Route path="/admin/base-conhecimento" element={<AdminKnowledgeBase />} />
               <Route path="/admin/agente-ia" element={<AdminAgentHub />} />
               <Route path="/admin/termo-colunista" element={<AdminTermoColunista />} />
+              <Route path="/admin/colunistas" element={<AdminColunistas />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

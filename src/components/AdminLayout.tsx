@@ -25,6 +25,7 @@ import {
   ChevronDown,
   BarChart3,
   Award,
+  PenLine,
 } from 'lucide-react'
 
 type MenuItem = {
@@ -55,6 +56,7 @@ const sections: MenuSection[] = [
       { label: 'Documentários', icon: Film, path: '/admin/documentarios' },
       { label: 'Simulados', icon: ClipboardList, path: '/admin/simulados' },
       { label: 'Revistas', icon: FileText, path: '/admin/revistas' },
+      { label: 'Colunistas', icon: PenLine, path: '/admin/colunistas' },
       { label: 'Notícias', icon: Newspaper, path: '/admin/noticias' },
       { label: 'Aulas ao Vivo', icon: Presentation, path: '/admin/lives' },
     ],

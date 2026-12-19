@@ -14,6 +14,10 @@ export interface User extends RecordModel {
   plan_tier?: 'free' | 'prata' | 'ouro'
   subscription_billing?: 'monthly' | 'yearly' | 'none'
   email_verificado?: boolean
+  /** Colunista voluntário (contrapartida Plano Prata) — migr. 0195/0197. */
+  columnist?: boolean
+  column_name?: string
+  columnist_terms_accepted_at?: string | null
 }
 
 export interface EmailLog extends RecordModel {

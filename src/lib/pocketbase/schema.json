@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T16:46:20.823Z",
+  "generatedAt": "2026-12-19T20:36:22.363Z",
   "collections": [
     {
       "name": "users",
@@ -816,11 +816,11 @@
       "name": "authors",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin'",
-        "view": "@request.auth.role = 'admin'",
-        "create": "",
-        "update": "@request.auth.role = 'admin'",
-        "delete": "@request.auth.role = 'admin'"
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || user = @request.auth.id)",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || user = @request.auth.id)",
+        "create": "@request.auth.id != \"\" && (@request.body.user = @request.auth.id || @request.body.user:isset = false)",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -873,6 +873,31 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "user",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "role_title",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "city",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "social",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -881,11 +906,11 @@
       "name": "articles",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.role = 'admin'",
-        "view": "@request.auth.role = 'admin'",
-        "create": "",
-        "update": "@request.auth.role = 'admin'",
-        "delete": "@request.auth.role = 'admin'"
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || submitted_by = @request.auth.id || author.user = @request.auth.id)",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || submitted_by = @request.auth.id || author.user = @request.auth.id)",
+        "create": "@request.auth.id != \"\" && (@request.body.submitted_by = @request.auth.id || (@request.body.submitted_by:isset = false && @request.body.author.user = @request.auth.id))",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -988,6 +1013,55 @@
         {
           "name": "editorial_comments",
           "type": "editor",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "submitted_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "theme",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "NRs e legislação",
+            "Gestão de SST",
+            "HOP e Fatores Humanos",
+            "Cultura de segurança",
+            "Ergonomia",
+            "Saúde ocupacional",
+            "Riscos psicossociais",
+            "Higiene ocupacional",
+            "Educação e treinamento em SST",
+            "Outro"
+          ]
+        },
+        {
+          "name": "theme_other",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "photo_captions",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "accepted_terms_at",
+          "type": "date",
           "required": false,
           "system": false
         }

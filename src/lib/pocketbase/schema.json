@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T15:12:24.813Z",
+  "generatedAt": "2026-12-19T15:18:54.328Z",
   "collections": [
     {
       "name": "users",
@@ -4796,6 +4796,103 @@
         "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
       },
       "fields": [],
+      "indexes": []
+    },
+    {
+      "name": "column_articles",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id)",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id)",
+        "create": "@request.auth.id != \"\" && @request.body.author = @request.auth.id && (@request.auth.role = \"admin\" || @request.body.status = \"rascunho\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || (author = @request.auth.id && (status = \"rascunho\" || status = \"devolvido\")))",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "author",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "body",
+          "type": "editor",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cover",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "rascunho",
+            "enviado",
+            "em_revisao",
+            "aprovado",
+            "publicado",
+            "devolvido"
+          ]
+        },
+        {
+          "name": "editor_notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "submitted_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "published_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "edition",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
       "indexes": []
     }
   ]

@@ -1,4 +1,4 @@
-// Seções da página /assinar (benefícios, autor, FAQ, bloco de preço e CTA fixo no mobile).
+// Seções da página /assinar (benefícios, FAQ, bloco de preço e CTA fixo no mobile).
 // Textos em português; preços chegam por props (vêm do plano Prata no banco).
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -116,41 +116,6 @@ export function AssinarBeneficios() {
             </li>
           ))}
         </ul>
-      </div>
-    </section>
-  )
-}
-
-export function AssinarQuemFaz() {
-  return (
-    <section
-      aria-labelledby="assinar-quem-faz"
-      className="bg-[#0E1A33] px-6 py-14 text-white md:py-20"
-    >
-      <div className="mx-auto max-w-[720px]">
-        <h2
-          id="assinar-quem-faz"
-          className="text-center text-3xl uppercase md:text-4xl"
-          style={ANTON}
-        >
-          Quem faz
-        </h2>
-        <div className="mt-8 flex flex-col items-center gap-5 rounded-3xl border border-white/10 bg-white/5 p-6 text-center sm:flex-row sm:text-left md:p-8">
-          <span
-            aria-hidden="true"
-            className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#F7B52C] text-2xl font-bold text-[#0E1A33]"
-            style={ANTON}
-          >
-            MC
-          </span>
-          <div>
-            <p className="text-xl font-bold">Mateus de Carvalho</p>
-            <p className="mt-2 text-base leading-relaxed text-white/85">
-              Técnico em Segurança do Trabalho, mestre em Educação, mais de 20 anos na área e mais
-              de 200 técnicos formados; editor da Revista Educação SST.
-            </p>
-          </div>
-        </div>
       </div>
     </section>
   )

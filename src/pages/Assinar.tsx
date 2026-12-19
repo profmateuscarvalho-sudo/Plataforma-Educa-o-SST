@@ -10,15 +10,16 @@ import { SubscriptionCheckoutModal } from '@/components/SubscriptionCheckoutModa
 import pb from '@/lib/pocketbase/client'
 import { trackMeta } from '@/lib/meta-pixel'
 import { calcularPrecosDePlano, formatBRL } from '@/lib/pricing'
-import type { Magazine, SubscriptionPlan } from '@/types'
+import type { SubscriptionPlan } from '@/types'
 import logoE from '@/assets/logo-e-13cee.png'
 import {
   AssinarBeneficios,
   AssinarFaq,
   AssinarPriceBlock,
-  AssinarQuemFaz,
   AssinarStickyCta,
 } from '@/components/assinar/AssinarSections'
+import { AssinarCapasLeque } from '@/components/assinar/AssinarCapasLeque'
+import { AssinarVejaPorDentro } from '@/components/assinar/AssinarVejaPorDentro'
 
 // Anton só tem peso 400: peso nativo, sem síntese de negrito (letras grudadas)
 // e com letter-spacing levemente positivo.
@@ -41,7 +42,6 @@ export default function Assinar() {
   const { user } = useAuth()
   const { plans, loading } = useSubscriptionPlans()
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [capa, setCapa] = useState<Magazine | null>(null)
   const viewContentEnviado = useRef(false)
 
   const prata: SubscriptionPlan | undefined = useMemo(
@@ -58,22 +58,6 @@ export default function Assinar() {
     })
     return out.toString()
   }, [searchParams])
-
-  // Capa real da edição mais recente (mesma fonte de capas do site).
-  useEffect(() => {
-    let ativo = true
-    pb.collection('magazines')
-      .getList<Magazine>(1, 1, { sort: '-created' })
-      .then((res) => {
-        if (ativo) setCapa(res.items[0] ?? null)
-      })
-      .catch(() => {
-        // sem capa: a página segue sem a imagem
-      })
-    return () => {
-      ativo = false
-    }
-  }, [])
 
   // Meta Pixel: ViewContent ao abrir a página, uma vez, com o preço no cartão do Prata.
   useEffect(() => {
@@ -126,15 +110,17 @@ export default function Assinar() {
   const semPreco = !prata || !precos
   const parcela = precos ? formatBRL(precos.installment) : ''
   const pixAVista = precos ? formatPixAVista(precos.yearlyPixTotal) : ''
-  const capaUrl = capa?.thumbnail ? pb.files.getUrl(capa, capa.thumbnail) : undefined
 
   return (
     <div className="min-h-dvh bg-[#FAF8F3] pb-24 md:pb-0">
-      {/* 1. HERO */}
+      {/* 1. TOPO: capas em leque + título + preço + botão */}
       <section
         aria-labelledby="assinar-titulo"
         className="bg-[#0E1A33] px-6 py-12 text-white md:py-20"
       >
+        {/* No celular o leque de capas fica ACIMA do bloco de preço e do texto:
+            order-first na coluna da direita (a coluna desce para cima no grid
+            de 1 coluna). */}
         <div className="mx-auto grid max-w-[1100px] items-center gap-10 md:grid-cols-2">
           <div>
             <div className="flex items-center gap-3">
@@ -159,16 +145,8 @@ export default function Assinar() {
             </p>
           </div>
 
-          <div className="flex flex-col items-center gap-8">
-            {capaUrl ? (
-              <img
-                src={capaUrl}
-                alt={capa ? `Capa da edição ${capa.title}` : 'Capa da edição mais recente'}
-                width={250}
-                height={334}
-                className="h-auto w-[180px] rounded-[6px] object-cover shadow-[0_30px_60px_rgba(0,0,0,0.45)] sm:w-[250px] [transform:rotate(-3deg)]"
-              />
-            ) : null}
+          <div className="order-first flex flex-col items-center gap-8">
+            <AssinarCapasLeque />
             <div className="w-full max-w-[420px]">
               {loading && !prata ? (
                 <p className="text-center text-white/85" role="status">
@@ -204,11 +182,11 @@ export default function Assinar() {
         </div>
       </section>
 
-      {/* 2. O QUE VOCÊ RECEBE */}
-      <AssinarBeneficios />
+      {/* 2. VEJA POR DENTRO */}
+      <AssinarVejaPorDentro />
 
-      {/* 3. QUEM FAZ */}
-      <AssinarQuemFaz />
+      {/* 3. O QUE VOCÊ RECEBE */}
+      <AssinarBeneficios />
 
       {/* 4. PERGUNTAS FREQUENTES */}
       <AssinarFaq />
@@ -226,6 +204,9 @@ export default function Assinar() {
             />
           )}
           <p className="mt-6 text-center text-sm text-[#0E1A33]/70">
+            Editada por Mateus de Carvalho · 20 anos em SST
+          </p>
+          <p className="mt-2 text-center text-sm text-[#0E1A33]/70">
             Dúvidas? Veja as perguntas frequentes acima ou{' '}
             <Link
               to="/revistas"

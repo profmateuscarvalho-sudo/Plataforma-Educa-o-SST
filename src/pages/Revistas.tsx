@@ -21,6 +21,7 @@ import { useMagazineReadLink } from '@/hooks/use-magazine-read-link'
 import { MagazineBuyButton } from '@/components/magazine/MagazineBuyButton'
 import { MagazineReaderFrame } from '@/components/magazine/MagazineReaderFrame'
 import { CheckoutModal } from '@/components/CheckoutModal'
+import { withUtms } from '@/lib/utm'
 import {
   getMagazineCardKicker,
   getMagazineCardTitle,
@@ -168,13 +169,15 @@ export default function Revistas() {
   const handleBuy = useCallback(
     (buyMagId: string) => {
       if (!user) {
-        const target = `${location.pathname}${location.search}`
-        navigate(`/login?redirect=${encodeURIComponent(target)}`)
+        // Visitante → cadastro já com a edição na mão (resumo fixo + UTMs),
+        // nunca tela de planos nem login.
+        navigate(withUtms(`/register?buyEdition=${buyMagId}`, location.search))
         return
       }
+      // Logado sem acesso → checkout avulso direto desta edição.
       setCheckoutMagId(buyMagId)
     },
-    [user, location.pathname, location.search, navigate],
+    [user, location.search, navigate],
   )
 
   // Pagamento confirmado: revalida "minhas revistas" e o catálogo (o access_guard

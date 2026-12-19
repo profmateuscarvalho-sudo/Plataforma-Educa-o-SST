@@ -204,6 +204,11 @@ function RegisterFormContent() {
       chosenPlan = plans.find((p) => p.name.toLowerCase().includes('free') || p.price === 0)
     }
 
+    // ID final do plano gravado no cadastro: compra avulsa de revista cadastra
+    // SEM plano (o objetivo da conta é a edição escolhida — o checkout avulso
+    // abre em seguida); caso contrário, o plano efetivamente escolhido.
+    const effectivePlanId = buyEditionId ? undefined : chosenPlan?.id
+
     setLoading(true)
     const { error } = await signUp(
       name,

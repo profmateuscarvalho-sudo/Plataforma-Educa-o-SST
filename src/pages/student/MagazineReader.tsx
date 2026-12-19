@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import { withUtms } from '@/lib/utm'
 import { ChevronLeft, ChevronRight, Newspaper, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BackToHub } from '@/components/student/BackToHub'
@@ -18,6 +20,7 @@ export default function MagazineReader() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [magazines, setMagazines] = useState<Magazine[]>([])
   const [loading, setLoading] = useState(true)
@@ -54,11 +57,25 @@ export default function MagazineReader() {
 
   const handleBuy = useCallback(() => {
     if (!user) {
-      navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
+      // Visitante → cadastro já com a edição na mão (resumo fixo + UTMs).
+      navigate(withUtms(`/register?buyEdition=${id}`, location.search))
       return
     }
     setCheckoutOpen(true)
-  }, [user, navigate, location.pathname])
+  }, [user, navigate, location.search, id])
+
+  // Volta do cadastro/login com ?checkout=1 (compra avulsa): com o usuário
+  // logado e a edição ainda bloqueada, o checkout abre sozinho — e o
+  // parâmetro sai da URL para não reabrir no refresh.
+  useEffect(() => {
+    if (searchParams.get('checkout') !== '1' || !user || !id) return
+    if (!loading && !linkLoading && showLocked) {
+      setCheckoutOpen(true)
+      const params = new URLSearchParams(searchParams)
+      params.delete('checkout')
+      setSearchParams(params, { replace: true })
+    }
+  }, [searchParams, setSearchParams, user, id, loading, linkLoading, showLocked])
 
   // Pagamento confirmado: revalida "minhas revistas", a lista e a rota
   // protegida (o servidor passa a liberar o link desta edição) — sem reload.
@@ -138,9 +155,7 @@ export default function MagazineReader() {
         {isNativeReader ? (
           <NativeFlipbook
             magazineId={magazine.id}
-            onRequireLogin={() =>
-              navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
-            }
+            onRequireLogin={handleBuy}
             renderPurchase={() => (
               <MagazineBuyButton
                 magazineId={magazine.id}

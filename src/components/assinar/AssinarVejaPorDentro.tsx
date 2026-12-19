@@ -6,16 +6,17 @@
 //
 // No CELULAR a página inteira vira um mockup só: o celular em primeiro plano
 // mostrando o Hub MOBILE de verdade (topo verde com degradê + "Boa tarde,
-// Ana." + 3 cards de atalho), altura máx. ~560px, centralizado, sem rolagem
-// interna e sem a moldura do notebook.
+// Ana." + edição do mês com a capa real + 3 cards de atalho), altura máx.
+// ~560px, centralizado, sem rolagem interna e sem a moldura do notebook.
 //
 // Ilustração: pointer-events: none + aria-hidden + inert (nada clicável) —
 // confirmado no wrapper desta seção e nos filhos.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LARGURA_HUB_DESKTOP, ConteudoHubDesktop } from '@/components/assinar/ConteudoHubDesktop'
 import { useScaleFit } from '@/components/assinar/use-scale-fit'
 import { useDadosMockup } from '@/components/assinar/use-dados-mockup'
 import { HubGreeting } from '@/components/hub/HubGreeting'
+import { HubEditionOfMonth } from '@/components/hub/HubEditionOfMonth'
 import { HUB_TEMAS } from '@/components/hub/hub-themes'
 import { BookOpen, ClipboardList, Newspaper } from 'lucide-react'
 
@@ -28,7 +29,8 @@ const tema = HUB_TEMAS.verde
 
 // ---------------------------------------------------------------------------
 // Conteúdo MOBILE do Hub dentro do celular — MESMOS componentes reais do Hub
-// (HubGreeting) e MESMOS cards de atalho (Estudar), numa coluna de 390px.
+// (HubGreeting, HubEditionOfMonth) e MESMOS cards de atalho (Estudar), numa
+// coluna de 390px.
 // ---------------------------------------------------------------------------
 function ConteudoHubMobile({ dados }: { dados: ReturnType<typeof useDadosMockup> }) {
   const cards = [
@@ -43,10 +45,11 @@ function ConteudoHubMobile({ dados }: { dados: ReturnType<typeof useDadosMockup>
   ]
   return (
     <div style={{ width: LARGURA_HUB_MOBILE }} className="min-h-full bg-[#F6F3EC] text-[#1C1B18]">
-      {/* Topo verde com degradê + saudação fixa "Boa tarde, Ana." */}
+      {/* Topo verde com degradê + saudação fixa "Boa tarde, Ana." + edição do
+          mês com a capa REAL (mesmo card do Hub, variante mobile 125x167). */}
       <div
         style={{ background: tema.background, color: tema.texto }}
-        className="rounded-b-[22px] px-5 pb-6 pt-5"
+        className="rounded-b-[22px] px-4 pb-6 pt-5"
       >
         <p
           className="text-[10px] font-bold uppercase tracking-[0.14em]"
@@ -55,6 +58,9 @@ function ConteudoHubMobile({ dados }: { dados: ReturnType<typeof useDadosMockup>
           Educação SST
         </p>
         <HubGreeting nome="Ana" plano="Prata" validade={null} numeros={dados.numeros} tema={tema} />
+        <div className="mt-5">
+          <HubEditionOfMonth revista={dados.revista} tema={tema} />
+        </div>
       </div>
       {/* 3 cards de atalho reais (Estudar) */}
       <div className="space-y-2.5 px-4 pt-4">
@@ -109,45 +115,63 @@ function NotebookFrame() {
 // ---------------------------------------------------------------------------
 // Celular em primeiro plano (mobile < md): Hub mobile de verdade, altura máx.
 // ~560px, centralizado, sem rolagem interna.
+//
+// BUG CORRIGIDO: antes o useScaleFit media a PRÓPRIA tela do celular, cuja
+// largura visível era larguraVisivel = 390 × escala. Com escala inicial 0 a
+// tela nascia com 0px de largura, o ResizeObserver media 0 e a escala nunca
+// saía de 0 — só sobrava o aro de 20px (o "pontinho preto"). Agora medimos um
+// CONTAINER ESTÁVEL (w-full, largura independente da escala) e derivamos a
+// escala dele: min(largura disponível / 390, teto de altura / 700).
 // ---------------------------------------------------------------------------
 function CelularFrame() {
   const dados = useDadosMockup()
-  const { ref, escala } = useScaleFit(LARGURA_HUB_MOBILE)
   // Em telas baixas (ex. iPhone SE, 667px), a moldura (560px + paddings)
   // deixaria a página mais alta que a viewport. Reduzimos o painel de projeto
   // (390x700) para o mínimo entre a largura disponível e o teto de 560px —
   // o scale (um fator só) comprime largura e altura juntas.
   const [tetoAltura, setTetoAltura] = useState(560)
+  // Largura disponível medida num container estável (não depende da escala).
+  const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const [larguraDisp, setLarguraDisp] = useState(0)
+
+  useEffect(() => {
+    const el = wrapperRef.current
+    if (!el) return
+    const medir = () => setLarguraDisp(el.clientWidth)
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   useEffect(() => {
     const medir = () => setTetoAltura(Math.min(560, Math.max(420, window.innerHeight * 0.72)))
     medir()
     window.addEventListener('resize', medir)
     return () => window.removeEventListener('resize', medir)
   }, [])
-  // O painel do celular tem tetoAltura de altura útil; o conteúdo interno é
-  // projetado em ALTURA_HUB_MOBILE e reduzido pelo MESMO fator da largura, então
-  // a altura visível é ALTURA_HUB_MOBILE * escala. Para caber, limitamos a
-  // escala a tetoAltura/ALTURA.
-  const escalaCelu = Math.min(escala, tetoAltura / ALTURA_HUB_MOBILE)
+
+  const escalaCelu =
+    larguraDisp > 0 ? Math.min(larguraDisp / LARGURA_HUB_MOBILE, tetoAltura / ALTURA_HUB_MOBILE) : 0
   // Largura VISÍVEL da tela = largura de projeto × escala limitada — o aro do
   // celular se ajusta a ela (evita moldura mais larga que a tela renderizada).
   const larguraVisivel = LARGURA_HUB_MOBILE * escalaCelu
 
   return (
     <div
-      className="mx-auto w-full max-w-[390px] px-6"
+      ref={wrapperRef}
+      className="w-full"
       style={{ pointerEvents: 'none' }}
       aria-hidden="true"
       inert={true}
     >
-      {/* Aro do celular */}
+      {/* Aro do celular, centralizado dentro do container medido */}
       <div
-        className="rounded-[34px] border-[10px] border-[#1C1B18] bg-[#1C1B18] shadow-[0_24px_60px_rgba(28,27,24,0.25)]"
+        className="mx-auto rounded-[34px] border-[10px] border-[#1C1B18] bg-[#1C1B18] shadow-[0_24px_60px_rgba(28,27,24,0.25)]"
         style={{ width: larguraVisivel + 20 }}
       >
         {/* Tela */}
         <div
-          ref={ref}
           className="overflow-hidden rounded-[24px] bg-[#F6F3EC]"
           style={{ width: larguraVisivel, height: ALTURA_HUB_MOBILE * escalaCelu }}
         >

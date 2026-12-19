@@ -45,7 +45,10 @@ export interface DadosMockup {
   simulado: Simulado | null
   /** Itens do Mural na ordem do Hub (mais recente primeiro). */
   mural: MuralItem[]
-  /** Pílulas da saudação — números REAIS do acervo (mesmos rótulos do Hub). */
+  /** Pílulas da saudação — só "edições no acervo" (decisão do dono: os
+      contadores "cursos completos" e "mentorias" mostravam "1" e passavam
+      ideia de pouco conteúdo; ficam ONLY no mockup da /assinar — o Hub real
+      do aluno continua mostrando os três). */
   numeros: HubMiniStat[]
   carregando: boolean
 }
@@ -132,12 +135,8 @@ export function useDadosMockup(): DadosMockup {
   mural.sort((a, b) => (b.data || '').localeCompare(a.data || ''))
 
   const numeros: HubMiniStat[] = []
-  if (courses.length > 0)
-    numeros.push({ valor: String(courses.length), rotulo: 'cursos completos' })
   if (magazines.length > 0)
     numeros.push({ valor: String(magazines.length), rotulo: 'edições no acervo' })
-  if (mentorships.length > 0)
-    numeros.push({ valor: String(mentorships.length), rotulo: 'mentorias' })
 
   return {
     revista,

@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useNoteAutoSave, autoSaveLabel } from '@/hooks/use-note-autosave'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useTrackAccess } from '@/hooks/use-track-access'
@@ -42,8 +43,10 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
-  LogOut,
-  User,
+ ListChecks,
+ Highlighter,
+ LogOut,
+ User,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
@@ -91,6 +94,12 @@ const ehMapa = (n: StudentNote) => {
   return !!raw && Array.isArray(raw.nodes) && raw.nodes.length > 0
 }
 
+type AutoSaveState = { status: 'idle' | 'dirty' | 'saving' | 'saved'; at?: string }
+
+/** Item da lista de tarefas inserido pela toolbar (caixinha marcável no texto). */
+const TASK_ITEM_HTML =
+ '<div class="note-task"><input type="checkbox" class="note-task-check" /> <span>Tarefa</span></div>'
+
 type NotaFiltro = 'todas' | 'texto' | 'mapas' | 'fixadas'
 
 const FILTROS: { value: NotaFiltro; label: string }[] = [
@@ -120,6 +129,9 @@ export default function StudentNotebook() {
   const [tagDraft, setTagDraft] = useState('')
   const [addingTag, setAddingTag] = useState(false)
   const [pinningId, setPinningId] = useState<string | null>(null)
+ const [autoSave, setAutoSave] = useState<AutoSaveState>({ status: 'idle' })
+ const autoSaveTimer = useRef<number | null>(null)
+ const autoSaveSeq = useRef(0)
 
   useTrackAccess('Caderno Virtual')
 
@@ -129,6 +141,138 @@ export default function StudentNotebook() {
     const editor = document.querySelector<HTMLElement>('[data-note-editor="true"]')
     if (editor) editor.focus()
     document.execCommand(command, false, value)
+   if (editor) setContent(editor.innerHTML)
+   scheduleAutoSave()
+ }
+
+ // Salva sozinha 2s após a última alteração (PARTE 2B). Guarda o horário para
+ // o indicador "Salvo às HH:MM"; erros ficam silenciosos — o Salvar manual
+ // continua disponível e mostra o toast de erro.
+ const scheduleAutoSave = useCallback(() => {
+   if (autoSaveTimer.current) window.clearTimeout(autoSaveTimer.current)
+   const seq = ++autoSaveSeq.current
+   setAutoSave({ status: 'dirty' })
+   autoSaveTimer.current = window.setTimeout(async () => {
+     setAutoSave({ status: 'saving' })
+     try {
+       await runSave(true)
+       if (seq !== autoSaveSeq.current) return
+       setAutoSave({
+         status: 'saved',
+         at: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+       })
+     } catch {
+       if (seq !== autoSaveSeq.current) return
+       setAutoSave({ status: 'idle' })
+     }
+   }, 2000)
+ }, [])
+
+ const autoSaveLabel =
+   autoSave.status === 'saving'
+     ? 'Salvando…'
+     : autoSave.status === 'saved'
+       ? `Salvo às ${autoSave.at}`
+       : null
+
+  // Delegação de eventos: o clique na caixinha da tarefa acontece DENTRO do
+  // contentEditable (o React não o enxerga). O clique marca/desmarca a caixinha
+  // e o estado `content` é sincronizado com o HTML atual do editor.
+  const onEditorChange = useCallback((e: Event) => {
+    const target = e.target as HTMLElement
+    if (target.tagName === 'INPUT') {
+      const editor = document.querySelector<HTMLElement>('[data-note-editor="true"]')
+      if (editor) setContent(editor.innerHTML)
+      scheduleAutoSave()
+    }
+  }, [])
+
+  // Limpa o timer do autosave no desmonte.
+  useEffect(
+    () => () => {
+      if (autoSaveTimer.current) window.clearTimeout(autoSaveTimer.current)
+    },
+   [],
+  )
+
+  const loadNotes = useCallback(async () => {
+    if (!user) return
+    try {
+      setNotes(await getStudentNotes(user.id))
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [user])
+
+  const loadShared = useCallback(async () => {
+    try {
+      setSharedNotes(await getSharedNotes())
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+    loadShared()
+  }, [loadNotes, loadShared])
+  useRealtime('student_notes', () => {
+    loadNotes()
+    loadShared()
+  })
+
+  const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
+
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
+  useEffect(() => {
+    if (selected) {
+      setTitle(selected.title || '')
+      setContent(selected.content || '')
+      const raw = selected.itinerary_data as any
+      setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
+    } else {
+      setTitle('')
+      setContent('')
+      setMindMap(emptyMindMap)
+      setTags([])
+    }
+  }, [selectedId, notes])
+
+  const handleNewNote = () => {
+    setSelectedId(null)
+    setTitle('')
+    setContent('')
+    setMindMap(emptyMindMap)
+    setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
     if (editor) setContent(editor.innerHTML)
   }
 
@@ -181,6 +325,10 @@ export default function StudentNotebook() {
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
   const filteredShared = sharedNotes.filter(notaCasaBusca)
 
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
   useEffect(() => {
     if (selected) {
       setTitle(selected.title || '')
@@ -202,6 +350,560 @@ export default function StudentNotebook() {
     setContent('')
     setMindMap(emptyMindMap)
     setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
+  const handleNewMindMap = () => {
+    handleNewNote()
+    setFocusArea('mapa')
+  }
+
+  const handleSave = async () => {
+    if (!user) return
+    if (!title.trim() && !content.trim() && mindMap.nodes.length === 0) {
+      toast({ title: 'Adicione um título ou conteúdo.', variant: 'destructive' })
+      return
+    }
+    if (editor) setContent(editor.innerHTML)
+  }
+
+  const loadNotes = useCallback(async () => {
+    if (!user) return
+    try {
+      setNotes(await getStudentNotes(user.id))
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [user])
+
+  const loadShared = useCallback(async () => {
+    try {
+      setSharedNotes(await getSharedNotes())
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+    loadShared()
+  }, [loadNotes, loadShared])
+  useRealtime('student_notes', () => {
+    loadNotes()
+    loadShared()
+  })
+
+  const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
+
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
+  useEffect(() => {
+    if (selected) {
+      setTitle(selected.title || '')
+      setContent(selected.content || '')
+      const raw = selected.itinerary_data as any
+      setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
+    } else {
+      setTitle('')
+      setContent('')
+      setMindMap(emptyMindMap)
+      setTags([])
+    }
+  }, [selectedId, notes])
+
+  const handleNewNote = () => {
+    setSelectedId(null)
+    setTitle('')
+    setContent('')
+    setMindMap(emptyMindMap)
+    setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
+  const handleNewMindMap = () => {
+    handleNewNote()
+    setFocusArea('mapa')
+  }
+
+  const handleSave = async () => {
+    if (!user) return
+    if (!title.trim() && !content.trim() && mindMap.nodes.length === 0) {
+      toast({ title: 'Adicione um título ou conteúdo.', variant: 'destructive' })
+      return
+    }
+    setSaving(true)
+    try {
+      // Etiquetas: texto curto, sem duplicadas (comparação sem maiúsculas), máx. 10.
+      const tagsLimpas = Array.from(
+        new Map(
+          tags
+            .map((t) => t.trim().replace(/\s+/g, ' ').slice(0, 40))
+            .filter(Boolean)
+            .map((t) => [t.toLowerCase(), t] as const),
+        ).values(),
+      ).slice(0, 10)
+      const payload = {
+        user: user.id,
+        title: title.trim() || 'Sem título',
+        content,
+        itinerary_data: mindMap,
+        tags: tagsLimpas,
+      }
+      if (selectedId) {
+        await updateStudentNote(selectedId, payload)
+      } else {
+        const created = await createStudentNote(payload)
+        setSelectedId(created.id)
+      }
+      toast({ title: 'Nota salva!' })
+      await loadNotes()
+    } catch {
+      toast({ title: 'Erro ao salvar nota.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedId) return
+    try {
+      await deleteStudentNote(selectedId)
+      setSelectedId(null)
+      await loadNotes()
+      toast({ title: 'Nota excluída.' })
+    } catch {
+      toast({ title: 'Erro ao excluir nota.', variant: 'destructive' })
+    }
+  }
+
+  const handleToggleShare = async (noteId: string, makePublic: boolean) => {
+    setSharingId(noteId)
+    try {
+      await setNotePublic(noteId, makePublic)
+      await loadNotes()
+      await loadShared()
+      toast({
+        title: makePublic ? 'Nota compartilhada publicamente!' : 'Compartilhamento desativado.',
+      })
+    } catch {
+      toast({ title: 'Erro ao alterar compartilhamento.', variant: 'destructive' })
+    } finally {
+      setSharingId(null)
+    }
+  }
+
+  const handleTogglePin = async (note: StudentNote) => {
+    setPinningId(note.id)
+    try {
+      await setNotePinned(note.id, !note.pinned)
+      await loadNotes()
+      toast({ title: note.pinned ? 'Nota desafixada.' : 'Nota fixada no topo.' })
+    } catch {
+      toast({ title: 'Erro ao fixar nota.', variant: 'destructive' })
+    } finally {
+      setPinningId(null)
+    }
+  }
+
+  const addTag = () => {
+    const t = tagDraft.trim().replace(/\s+/g, ' ').slice(0, 40)
+    if (t && tags.length < 10 && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      setTags([...tags, t])
+    }
+    setTagDraft('')
+    setAddingTag(false)
+  }
+
+  const removeTag = (t: string) => setTags(tags.filter((x) => x !== t))
+
+    if (editor) setContent(editor.innerHTML)
+  }
+
+  const loadNotes = useCallback(async () => {
+    if (!user) return
+    try {
+      setNotes(await getStudentNotes(user.id))
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [user])
+
+  const loadShared = useCallback(async () => {
+    try {
+      setSharedNotes(await getSharedNotes())
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+    loadShared()
+  }, [loadNotes, loadShared])
+  useRealtime('student_notes', () => {
+    loadNotes()
+    loadShared()
+  })
+
+  const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
+
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
+  useEffect(() => {
+    if (selected) {
+      setTitle(selected.title || '')
+      setContent(selected.content || '')
+      const raw = selected.itinerary_data as any
+      setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
+    } else {
+      setTitle('')
+      setContent('')
+      setMindMap(emptyMindMap)
+      setTags([])
+    }
+  }, [selectedId, notes])
+
+  const handleNewNote = () => {
+    setSelectedId(null)
+    setTitle('')
+    setContent('')
+    setMindMap(emptyMindMap)
+    setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
+  const handleNewMindMap = () => {
+    handleNewNote()
+    setFocusArea('mapa')
+  }
+
+  const handleSave = async () => {
+    if (!user) return
+    if (!title.trim() && !content.trim() && mindMap.nodes.length === 0) {
+      toast({ title: 'Adicione um título ou conteúdo.', variant: 'destructive' })
+      return
+    }
+    setSaving(true)
+    try {
+      // Etiquetas: texto curto, sem duplicadas (comparação sem maiúsculas), máx. 10.
+      const tagsLimpas = Array.from(
+        new Map(
+          tags
+            .map((t) => t.trim().replace(/\s+/g, ' ').slice(0, 40))
+            .filter(Boolean)
+            .map((t) => [t.toLowerCase(), t] as const),
+        ).values(),
+      ).slice(0, 10)
+      const payload = {
+        user: user.id,
+        title: title.trim() || 'Sem título',
+        content,
+        itinerary_data: mindMap,
+        tags: tagsLimpas,
+      }
+      if (selectedId) {
+        await updateStudentNote(selectedId, payload)
+      } else {
+        const created = await createStudentNote(payload)
+        setSelectedId(created.id)
+      }
+      toast({ title: 'Nota salva!' })
+      await loadNotes()
+    } catch {
+      toast({ title: 'Erro ao salvar nota.', variant: 'destructive' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!selectedId) return
+    try {
+      await deleteStudentNote(selectedId)
+      setSelectedId(null)
+      await loadNotes()
+      toast({ title: 'Nota excluída.' })
+    } catch {
+      toast({ title: 'Erro ao excluir nota.', variant: 'destructive' })
+    }
+  }
+
+  const handleToggleShare = async (noteId: string, makePublic: boolean) => {
+    setSharingId(noteId)
+    try {
+      await setNotePublic(noteId, makePublic)
+      await loadNotes()
+      await loadShared()
+      toast({
+        title: makePublic ? 'Nota compartilhada publicamente!' : 'Compartilhamento desativado.',
+      })
+    } catch {
+      toast({ title: 'Erro ao alterar compartilhamento.', variant: 'destructive' })
+    } finally {
+      setSharingId(null)
+    }
+  }
+
+  const handleTogglePin = async (note: StudentNote) => {
+    setPinningId(note.id)
+    try {
+      await setNotePinned(note.id, !note.pinned)
+      await loadNotes()
+      toast({ title: note.pinned ? 'Nota desafixada.' : 'Nota fixada no topo.' })
+    } catch {
+      toast({ title: 'Erro ao fixar nota.', variant: 'destructive' })
+    } finally {
+      setPinningId(null)
+    }
+  }
+
+  const addTag = () => {
+    const t = tagDraft.trim().replace(/\s+/g, ' ').slice(0, 40)
+    if (t && tags.length < 10 && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      setTags([...tags, t])
+    }
+    setTagDraft('')
+    setAddingTag(false)
+  }
+
+  const removeTag = (t: string) => setTags(tags.filter((x) => x !== t))
+
+  const formatDate = (d: string) =>
+    new Date(d).toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+    if (editor) setContent(editor.innerHTML)
+  }
+
+  const loadNotes = useCallback(async () => {
+    if (!user) return
+    try {
+      setNotes(await getStudentNotes(user.id))
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [user])
+
+  const loadShared = useCallback(async () => {
+    try {
+      setSharedNotes(await getSharedNotes())
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+    loadShared()
+  }, [loadNotes, loadShared])
+  useRealtime('student_notes', () => {
+    loadNotes()
+    loadShared()
+  })
+
+  const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
+
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
+  useEffect(() => {
+    if (selected) {
+      setTitle(selected.title || '')
+      setContent(selected.content || '')
+      const raw = selected.itinerary_data as any
+      setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
+    } else {
+      setTitle('')
+      setContent('')
+      setMindMap(emptyMindMap)
+      setTags([])
+    }
+  }, [selectedId, notes])
+
+  const handleNewNote = () => {
+    setSelectedId(null)
+    setTitle('')
+    setContent('')
+    setMindMap(emptyMindMap)
+    setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
+  const handleNewMindMap = () => {
+    handleNewNote()
+    setFocusArea('mapa')
+  }
+
+  const handleSave = async () => {
+    if (!user) return
+    if (!title.trim() && !content.trim() && mindMap.nodes.length === 0) {
+      toast({ title: 'Adicione um título ou conteúdo.', variant: 'destructive' })
+      return
+    }
+    setSaving(true)
+    try {
+      // Etiquetas: texto curto, sem duplicadas (comparação sem maiúsculas), máx. 10.
+=======
+    if (editor) setContent(editor.innerHTML)
+  }
+
+  const loadNotes = useCallback(async () => {
+    if (!user) return
+    try {
+      setNotes(await getStudentNotes(user.id))
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [user])
+
+  const loadShared = useCallback(async () => {
+    try {
+      setSharedNotes(await getSharedNotes())
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
+
+  useEffect(() => {
+    loadNotes()
+    loadShared()
+  }, [loadNotes, loadShared])
+  useRealtime('student_notes', () => {
+    loadNotes()
+    loadShared()
+  })
+
+  const selected = notes.find((n) => n.id === selectedId) || null
+
+  // Busca do cabeçalho: filtra as listas no próprio front (título + conteúdo + etiquetas).
+  const busca = query.trim().toLowerCase()
+  const notaCasaBusca = (n: StudentNote) =>
+    !busca ||
+    (n.title || '').toLowerCase().includes(busca) ||
+    stripHtml(n.content || '')
+      .toLowerCase()
+      .includes(busca) ||
+    (n.tags || []).some((t) => t.toLowerCase().includes(busca))
+  const casaFiltro = (n: StudentNote) => {
+    if (filtro === 'fixadas') return !!n.pinned
+    if (filtro === 'mapas') return ehMapa(n)
+    if (filtro === 'texto') return !ehMapa(n)
+    return true
+  }
+  // Fixadas primeiro, mantendo a ordem de atualização dentro de cada grupo.
+  const filteredNotes = notes
+    .filter((n) => notaCasaBusca(n) && casaFiltro(n))
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
+  const filteredShared = sharedNotes.filter(notaCasaBusca)
+
+  // Tab interna da folha ('texto' | 'mapa') — controlada para que o atalho
+  // "+ Novo mapa mental" abra a nova nota direto no modo Mapa mental.
+  const [focusArea, setFocusArea] = useState('texto')
+
+  useEffect(() => {
+    if (selected) {
+      setTitle(selected.title || '')
+      setContent(selected.content || '')
+      const raw = selected.itinerary_data as any
+      setMindMap(raw && Array.isArray(raw?.nodes) ? (raw as MindMapData) : emptyMindMap)
+      setTags(Array.isArray(selected.tags) ? selected.tags : [])
+    } else {
+      setTitle('')
+      setContent('')
+      setMindMap(emptyMindMap)
+      setTags([])
+    }
+  }, [selectedId, notes])
+
+  const handleNewNote = () => {
+    setSelectedId(null)
+    setTitle('')
+    setContent('')
+    setMindMap(emptyMindMap)
+    setTags([])
+  }
+
+  // Atalho da lista: limpa o formulário e abre direto no modo Mapa mental
+  // (salva em cima do mesmo fluxo: vira nota só quando o aluno salva).
+  const handleNewMindMap = () => {
+    handleNewNote()
+    setFocusArea('mapa')
   }
 
   const handleSave = async () => {
@@ -559,7 +1261,11 @@ export default function StudentNotebook() {
                 aria-label="Editor da nota"
                 className="min-w-0 rounded-[20px] bg-white shadow-[0_1px_3px_rgba(31,58,46,0.06),0_8px_24px_rgba(31,58,46,0.08)]"
               >
-                <Tabs defaultValue="texto" className="flex h-full flex-col">
+                <Tabs
+                  value={focusArea}
+                  onValueChange={setFocusArea}
+                  className="flex h-full flex-col"
+                >
                   {/* Topo da folha: pílula Texto | Mapa mental + ações */}
                   <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 sm:px-10 md:px-12 md:pt-7">
                     <TabsList className="rounded-full bg-[#F1ECE0] p-1">
@@ -716,12 +1422,23 @@ export default function StudentNotebook() {
                         </FormatToolButton>
                         <div className="mx-1 h-5 w-px bg-[#E6E0D2]" aria-hidden="true" />
                         <FormatToolButton
-                          title="Título 1"
-                          onClick={() => execFormat('formatBlock', 'H1')}
+                          title="Lista numerada"
+                          onClick={() => execFormat('insertOrderedList')}
                         >
-                          <Heading1 className="h-4 w-4" aria-hidden="true" />
+                          <ListOrdered className="h-4 w-4" aria-hidden="true" />
                         </FormatToolButton>
                         <FormatToolButton
+                          title="Lista de tarefas"
+                          onClick={() => execFormat('insertHTML', TASK_ITEM_HTML)}
+                        >
+                          <ListChecks className="h-4 w-4" aria-hidden="true" />
+                        </FormatToolButton>
+                        <FormatToolButton
+                          title="Marca-texto"
+                          onClick={() => execFormat('hiliteColor', '#FFF1B8')}
+                        >
+                          <Highlighter className="h-4 w-4" aria-hidden="true" />
+                        </FormatToolButton>                        <FormatToolButton
                           title="Título 2"
                           onClick={() => execFormat('formatBlock', 'H2')}
                         >
@@ -803,19 +1520,31 @@ export default function StudentNotebook() {
                           />
                         </label>
                       </div>
-                      <RichTextEditor
+                     <RichTextEditor
                         value={content}
-                        onChange={setContent}
+                        onChange={(html) => {
+                          setContent(html)
+                          notifyChange()
+                        }}
                         variant="plain"
                         hideToolbar
                         editorRef={(el) => {
-                          if (el) el.dataset.noteEditor = 'true'
+                          if (el) {
+                            el.dataset.noteEditor = 'true'
+                            el.addEventListener('change', onEditorChange)
+                          }
                         }}
                       />
                     </div>
                   </TabsContent>
                   <TabsContent value="mapa" className="m-0 flex-1 px-5 pb-8 sm:px-10 md:px-12">
-                    <MindMapEditor data={mindMap} onChange={setMindMap} />
+                    <MindMapEditor
+                      data={mindMap}
+                      onChange={(next) => {
+                        setMindMap(next)
+                        notifyChange()
+                      }}
+                    />
                   </TabsContent>
                 </Tabs>
               </section>
@@ -823,6 +1552,14 @@ export default function StudentNotebook() {
               {/* DIREITA — Notícias de SST */}
               <aside className="min-w-0">
                 <NewsPanel />
+                {/* Card "Dica" (PARTE 2B) — amarelo claro #FFF6DC */}
+                <div className="mt-4 rounded-[14px] border border-[#F1DDA6] bg-[#FFF6DC] p-4">
+                  <h3 className="mb-1 font-serif text-sm font-bold text-[#A97F14]">Dica</h3>
+                  <p className="text-xs leading-relaxed text-[#7F7869]">
+                    Use etiquetas para agrupar suas anotações por NR ou curso e fixe as notas que
+                    você consulta sempre.
+                  </p>
+                </div>
               </aside>
             </div>
           </TabsContent>

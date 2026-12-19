@@ -137,6 +137,18 @@ export default function AdminMagazineArticles() {
     return true
   })
 
+  const captionsDoArtigo: { legenda?: string; credito?: string }[] = (() => {
+    const raw = (selectedArticle as any)?.photo_captions
+    if (!raw) return []
+    try {
+      const parsed = Array.isArray(raw) ? raw : JSON.parse(raw)
+      if (!Array.isArray(parsed)) return []
+      return parsed.filter((c: any) => c && typeof c === 'object')
+    } catch {
+      return []
+    }
+  })()
+
   const getStatusBadge = (s: string) => {
     switch (s) {
       case 'draft':

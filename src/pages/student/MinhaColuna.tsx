@@ -51,6 +51,7 @@ function dataCurta(iso: string) {
 }
 
 export default function MinhaColuna() {
+  const navigate = useNavigate()
   const { toast } = useToast()
   const { user } = useAuth()
   const [termo, setTermo] = useState<EstadoTermo | null>(null)

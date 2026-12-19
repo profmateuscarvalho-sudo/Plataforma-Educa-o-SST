@@ -32,7 +32,7 @@ function fileUrl(rec: Record<string, unknown>, field: string, filename: string) 
   }
 }
 
-// GET estado do termo: lê app_settings (PDF do termo) e o próprio usuário
+// GET estado do termo: lê columnist_term (PDF do termo) e o próprio usuário
 // (columnist_terms_accepted_at). Erros de leitura caem para "não aceito".
 export async function getEstadoTermo(): Promise<EstadoTermo> {
   const user = pb.authStore.record as unknown as Record<string, unknown> | undefined
@@ -48,10 +48,10 @@ export async function getEstadoTermo(): Promise<EstadoTermo> {
 
   let pdfUrl: string | null = null
   try {
-    const settings = await pb.collection('app_settings').getList<Record<string, unknown>>(1, 1)
+    const settings = await pb.collection('columnist_term').getList<Record<string, unknown>>(1, 1)
     const s = settings.items?.[0]
-    const pdf = s ? String((s as Record<string, unknown>).columnist_term_pdf || '') : ''
-    if (s && pdf) pdfUrl = fileUrl(s, 'columnist_term_pdf', pdf) || null
+    const pdf = s ? String((s as Record<string, unknown>).term_pdf || '') : ''
+    if (s && pdf) pdfUrl = fileUrl(s, 'term_pdf', pdf) || null
   } catch {
     pdfUrl = null
   }

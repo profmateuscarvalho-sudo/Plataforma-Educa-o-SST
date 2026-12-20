@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/hooks/use-toast'
 import { LockedBadge, LockedCta } from '@/components/LockedBadge'
 import { useStudentAccess } from '@/hooks/use-student-access'
+import { EmBreveBadge, InstructorAboutBlocks } from '@/components/course/CourseInstructors'
 
 export default function CourseDetails() {
   const { id } = useParams()
@@ -23,6 +24,7 @@ export default function CourseDetails() {
   // Detalhe permanece público; acesso (aulas) depende do plano. Prata/Ouro, compra
   // avulsa ou curso is_free liberam; caso contrário, CTA leva a /planos.
   const { canAccessCourse, loading: accessLoading } = useStudentAccess()
+  const emBreve = course?.coming_soon === true
   const courseLocked = !!course && !accessLoading && !canAccessCourse(course)
 
   useEffect(() => {
@@ -59,11 +61,22 @@ export default function CourseDetails() {
         description={course.description}
       >
         <div className="flex flex-wrap gap-6 text-sm font-medium text-foreground">
-          <div className="flex items-center gap-2">
-            <Award className="text-primary w-5 h-5" /> Certificado de Conclusão
-          </div>
+          {emBreve && <EmBreveBadge />}
+          {!emBreve && (
+            <div className="flex items-center gap-2">
+              <Award className="text-primary w-5 h-5" /> Certificado de Conclusão
+            </div>
+          )}
         </div>
       </PageHeader>
+
+      {emBreve && course.launch_label && (
+        <div className="container px-4 mt-6">
+          <p className="inline-flex items-center rounded-full border border-[#F1DDA6] bg-[#FFF6DC] px-4 py-2 text-sm font-semibold text-[#8A6D1F]">
+            Lançamento: {course.launch_label}
+          </p>
+        </div>
+      )}
 
       <div className="container px-4 mt-12">
         <div className="flex flex-col lg:flex-row gap-12 items-start">
@@ -72,6 +85,8 @@ export default function CourseDetails() {
               <h2 className="text-2xl font-serif font-bold text-secondary mb-6">
                 Conteúdo Programático
               </h2>
+              {/* PASSO 1C: professores do curso (foto 72px, temas em chips, bio HTML). */}
+              <InstructorAboutBlocks course={course} />
               <div className="space-y-4">
                 <div className="flex items-center justify-between p-4 rounded-lg bg-slate-50 border border-slate-100">
                   <div className="flex items-center gap-4">
@@ -114,16 +129,24 @@ export default function CourseDetails() {
                   </p>
                 </div>
               ) : null}
-              <Button
-                size="lg"
-                className="w-full h-14 text-lg font-bold mb-4 shadow-lg shadow-primary/20"
-                onClick={() => setIsCheckoutOpen(true)}
-              >
-                Comprar Curso
-              </Button>
-              <p className="text-xs text-center text-slate-500">
-                Acesso imediato após confirmação do pagamento. Garantia de 7 dias.
-              </p>
+              {emBreve ? (
+                <p className="rounded-xl border border-[#F1DDA6] bg-[#FFF6DC] p-4 text-center text-sm font-semibold text-[#8A6D1F]">
+                  Em breve na plataforma — aguarde o lançamento.
+                </p>
+              ) : (
+                <>
+                  <Button
+                    size="lg"
+                    className="w-full h-14 text-lg font-bold mb-4 shadow-lg shadow-primary/20"
+                    onClick={() => setIsCheckoutOpen(true)}
+                  >
+                    Comprar Curso
+                  </Button>
+                  <p className="text-xs text-center text-slate-500">
+                    Acesso imediato após confirmação do pagamento. Garantia de 7 dias.
+                  </p>
+                </>
+              )}
               <Button
                 variant="outline"
                 size="sm"

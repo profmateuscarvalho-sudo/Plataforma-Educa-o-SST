@@ -7,6 +7,7 @@ import { getCourses } from '@/services/courses'
 import { Course } from '@/types'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, Sparkles } from 'lucide-react'
+import { LancamentosBanner, ordenaComingSoonNoFim } from '@/components/course/CourseInstructors'
 
 export default function Cursos() {
   const { t } = useTranslation()
@@ -56,9 +57,22 @@ export default function Cursos() {
               </span>
             </div>
 
+            <LancamentosBanner temEmBreve={courses.some((c) => c.coming_soon === true)} />
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {courses.map((course) => (
-                <CourseCard key={course.id} course={course} />
+              {ordenaComingSoonNoFim(courses).map((course, idx) => (
+                <div
+                  key={course.id}
+                  id={
+                    course.coming_soon === true &&
+                    !courses.slice(0, idx).some((c) => c.coming_soon === true)
+                      ? 'proximos-lancamentos'
+                      : undefined
+                  }
+                  className="min-w-0"
+                >
+                  <CourseCard course={course} />
+                </div>
               ))}
             </div>
           </div>

@@ -37,6 +37,10 @@ import { getLiveSessions } from '@/services/live'
 import { getAnnouncements } from '@/services/announcements'
 import type { LiveSession, PlatformAnnouncement } from '@/types'
 import { useTrackAccess } from '@/hooks/use-track-access'
+import {
+  LancamentosBanner,
+  ordenaComingSoonNoFim,
+} from '@/components/course/CourseInstructors'
 
 const PLANO_LABEL: Record<string, string> = {
   free: 'Free',
@@ -423,31 +427,46 @@ export default function StudentDashboard() {
               <ArrowLeft className="mr-2 h-4 w-4" /> Voltar ao Hub
             </Button>
             {view === 'cursos' && (
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {hub.cat.courses.length === 0 ? (
-                  <p className="col-span-full py-12 text-center text-[#5F5A4F]">
-                    Nenhum curso disponível.
-                  </p>
-                ) : (
-                  hub.cat.courses.map((course) => {
-                    const status = hub.access.getAccessStatus({
-                      ...course,
-                      courseId: course.id,
-                    })
-                    return (
-                      <ProductCard
-                        key={course.id}
-                        title={course.title}
-                        description={course.description || ''}
-                        imageUrl={imgThumb(course)}
-                        status={status}
-                        category="Curso"
-                        accessUrl={`/plataforma/curso/${course.id}`}
-                        price={course.price}
-                      />
-                    )
-                  })
-                )}
+              <div>
+                <LancamentosBanner temEmBreve={hub.cat.courses.some((c) => c.coming_soon === true)} />
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {ordenaComingSoonNoFim(hub.cat.courses).length === 0 ? (
+                    <p className="col-span-full py-12 text-center text-[#5F5A4F]">
+                      Nenhum curso disponível.
+                    </p>
+                  ) : (
+                    ordenaComingSoonNoFim(hub.cat.courses).map((course, idx) => {
+                      const emBreve = course.coming_soon === true
+                      const status = emBreve
+                        ? 'free'
+                        : hub.access.getAccessStatus({ ...course, courseId: course.id })
+                      return (
+                        <div
+                          key={course.id}
+                          id={
+                            emBreve && !hub.cat.courses.slice(0, idx).some((c) => c.coming_soon === true)
+                              ? 'proximos-lancamentos'
+                              : undefined
+                          }
+                          className="min-w-0"
+                        >
+                        <ProductCard
+                          title={course.title}
+                          description={course.description || ''}
+                          imageUrl={imgThumb(course)}
+                          status={status}
+                          category="Curso"
+                          accessUrl={`/plataforma/curso/${course.id}`}
+                          price={course.price}
+                          emBreve={emBreve}
+                          launchLabel={course.launch_label}
+                          instructors={course.expand?.instructors}
+                        />
+                        </div>
+                      )
+                    })}
+                  )}
+                </div>
               </div>
             )}
             {view === 'revistas' && (

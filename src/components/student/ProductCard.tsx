@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Lock, PlayCircle, CheckCircle2, Sparkles, Award } from 'lucide-react'
 import type { AccessStatus } from '@/hooks/use-student-access'
+import type { Instructor } from '@/types'
+import { CourseInstructorsLine, EmBreveBadge } from '@/components/course/CourseInstructors'
 
 interface ProductCardProps {
   title: string
@@ -15,6 +17,10 @@ interface ProductCardProps {
   price?: number
   onBuy?: () => void
   isFree?: boolean
+  /** PASSO 1C — curso "Em breve": capa apagada, selo amarelo e SEM CTA. */
+  emBreve?: boolean
+  launchLabel?: string
+  instructors?: Instructor[]
 }
 
 const statusMap: Record<AccessStatus, { label: string; cls: string; Icon: typeof Lock }> = {
@@ -46,6 +52,9 @@ export function ProductCard({
   price,
   onBuy,
   isFree,
+  emBreve,
+  launchLabel,
+  instructors,
 }: ProductCardProps) {
   const { label, cls, Icon } = statusMap[status]
   const fmt = (v: number) =>
@@ -55,13 +64,22 @@ export function ProductCard({
   const hasValidCustomImage = Boolean(imageUrl && !imageUrl.includes('img.usecurling.com'))
 
   return (
-    <Card className="rounded-[28px] border border-border bg-card text-card-foreground overflow-hidden flex flex-col h-full transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(28,27,24,0.08)] group">
+    <Card
+      className={`rounded-[28px] border border-border bg-card text-card-foreground overflow-hidden flex flex-col h-full transition-all duration-300 group ${
+        emBreve
+          ? 'opacity-90'
+          : 'hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(28,27,24,0.08)]'
+      }`}
+      aria-disabled={emBreve || undefined}
+    >
       {hasValidCustomImage ? (
         <div className="relative aspect-[3/2] overflow-hidden bg-muted">
           <img
             src={imageUrl}
             alt={title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className={`w-full h-full object-cover transition-transform duration-500 ${
+              emBreve ? 'opacity-60' : 'group-hover:scale-105'
+            }`}
           />
           <div className="absolute top-3 left-3 flex flex-col gap-1.5">
             <Badge
@@ -75,6 +93,7 @@ export function ProductCard({
                 Acesso para assinantes
               </Badge>
             )}
+            {emBreve && <EmBreveBadge />}
           </div>
         </div>
       ) : (
@@ -94,6 +113,7 @@ export function ProductCard({
                 Assinantes
               </Badge>
             )}
+            {emBreve && <EmBreveBadge />}
           </div>
         </div>
       )}
@@ -103,12 +123,22 @@ export function ProductCard({
         <h3 className="font-serif text-lg font-bold line-clamp-2 leading-tight text-foreground">
           {title}
         </h3>
+        {instructors && instructors.length > 0 && (
+          <CourseInstructorsLine course={{} as never} instructorsOverride={instructors} />
+        )}
+        {emBreve && launchLabel && (
+          <p className="text-sm font-semibold text-[#8A6D1F]">Lançamento: {launchLabel}</p>
+        )}
       </CardHeader>
       <CardContent className="flex-grow pb-4">
         <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">{description}</p>
       </CardContent>
       <CardFooter className="pt-3 border-t border-border p-5 flex justify-between items-center">
-        {status === 'locked' ? (
+        {emBreve ? (
+          <p className="text-sm text-[#7F7869] italic">
+            Em breve na plataforma — aguarde o lançamento.
+          </p>
+        ) : status === 'locked' ? (
           <>
             <span className="font-bold text-foreground text-base">{price ? fmt(price) : ''}</span>
             <Button

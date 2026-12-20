@@ -19,7 +19,9 @@ export const getCoursesPaged = async (page = 1, perPage = 50) => {
 }
 
 export const getCourse = async (id: string) => {
-  return await pb.collection('courses').getOne<Course>(id)
+  // PASSO 1C: expand 'instructors' para o bloco "Sobre o professor" da página
+  // do curso (mesmo padrão do getCourses; leitura pública, migração 0206).
+  return await pb.collection('courses').getOne<Course>(id, { expand: 'instructors' })
 }
 
 export const createCourse = async (data: FormData) => {

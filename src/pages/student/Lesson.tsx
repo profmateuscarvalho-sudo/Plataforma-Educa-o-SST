@@ -16,6 +16,7 @@ import { Progress } from '@/components/ui/progress'
 import { formatBRL } from '@/lib/pricing'
 import { getErrorMessage } from '@/lib/form-errors'
 import { toast } from '@/hooks/use-toast'
+import { EmBreveBadge, InstructorAboutBlocks } from '@/components/course/CourseInstructors'
 import {
   Accordion,
   AccordionContent,
@@ -293,6 +294,42 @@ export default function CourseLesson() {
     )
   }
 
+  // PASSO 1C — curso "Em breve": apresentação de lançamento no lugar do player.
+  if (course.coming_soon === true) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <div className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur">
+          <div className="container mx-auto flex h-16 items-center justify-between px-4">
+            <p className="truncate text-sm font-semibold">{course.title}</p>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/plataforma">Hub de estudos</Link>
+            </Button>
+          </div>
+        </div>
+        <div className="container mx-auto max-w-3xl px-4 py-12">
+          <EmBreveBadge className="mb-4" />
+          <h1 className="font-serif text-3xl font-bold">{course.title}</h1>
+          {course.description && (
+            <p className="mt-3 max-w-2xl text-muted-foreground">{stripHtml(course.description)}</p>
+          )}
+          {course.launch_label && (
+            <p className="mt-4 inline-flex rounded-full border border-[#F1DDA6] bg-[#FFF6DC] px-4 py-2 text-sm font-semibold text-[#8A6D1F]">
+              Lançamento: {course.launch_label}
+            </p>
+          )}
+          <div className="mt-8">
+            <InstructorAboutBlocks course={course} />
+          </div>
+          <div className="mt-10">
+            <Button variant="outline" asChild>
+              <Link to="/plataforma">Voltar ao Hub</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* Top bar */}
@@ -494,6 +531,11 @@ export default function CourseLesson() {
             ))}
           </Accordion>
         </aside>
+      </div>
+
+      {/* PASSO 1C — Sobre o professor (foto 72px, temas em chips, bio HTML). */}
+      <div className="container mx-auto px-4 pb-8">
+        <InstructorAboutBlocks course={course} />
       </div>
 
       {/* Navegação inferior */}

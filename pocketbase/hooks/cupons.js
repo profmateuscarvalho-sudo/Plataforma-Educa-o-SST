@@ -49,6 +49,10 @@ routerAdd(
     if (!rawCode) {
       return e.json(400, { ok: false, error: 'Informe o código do cupom.' })
     }
+    // formato: só letras, números, hífen e underline, até 30 caracteres
+    if (!/^[A-Za-z0-9_-]{1,30}$/.test(rawCode)) {
+      return e.json(404, { ok: false, error: 'Cupom inválido' })
+    }
     if (tiposValidos.indexOf(productType) === -1) {
       return e.json(400, {
         ok: false,
@@ -59,7 +63,9 @@ routerAdd(
     // --- localiza o cupom (code em MAIÚSCULAS) ---
     var achados = []
     try {
-      achados = $app.findRecordsByFilter('coupons', "code = '" + rawCode + "'", '-created', 1, 0)
+      achados = $app.findRecordsByFilter('coupons', 'code = {:code}', '-created', 1, 0, {
+        code: rawCode,
+      })
     } catch (qErr) {
       console.error('[cupom/validar] falha ao buscar cupom: ' + qErr.message)
       return e.json(500, { ok: false, error: 'Erro ao validar o cupom. Tente novamente.' })
@@ -325,7 +331,7 @@ onRecordCreateRequest(function (e) {
   }
   var dup = []
   try {
-    dup = $app.findRecordsByFilter('coupons', "code = '" + code + "'", '', 1, 0)
+    dup = $app.findRecordsByFilter('coupons', 'code = {:code}', '', 1, 0, { code: code })
   } catch (qErr) {
     console.error('[coupons] falha ao checar duplicidade: ' + qErr.message)
   }
@@ -348,7 +354,7 @@ onRecordUpdateRequest(function (e) {
   }
   var dup2 = []
   try {
-    dup2 = $app.findRecordsByFilter('coupons', "code = '" + code + "'", '', 2, 0)
+    dup2 = $app.findRecordsByFilter('coupons', 'code = {:code}', '', 2, 0, { code: code })
   } catch (qErr2) {
     console.error('[coupons] falha ao checar duplicidade (update): ' + qErr2.message)
   }

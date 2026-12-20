@@ -348,9 +348,15 @@ routerAdd(
       .toUpperCase()
     var couponDiscount = 0
     if (couponCode) {
+      // formato: só letras, números, hífen e underline, até 30 caracteres
+      if (!/^[A-Za-z0-9_-]{1,30}$/.test(couponCode)) {
+        throw new BadRequestError('Cupom inválido')
+      }
       var cupomRec = null
       try {
-        var cupAch = $app.findRecordsByFilter('coupons', "code = '" + couponCode + "'", '', 1, 0)
+        var cupAch = $app.findRecordsByFilter('coupons', 'code = {:code}', '', 1, 0, {
+          code: couponCode,
+        })
         if (cupAch.length) cupomRec = cupAch[0]
       } catch (cupQErr) {
         console.error('[create-payment][cupom] falha ao buscar cupom: ' + cupQErr.message)

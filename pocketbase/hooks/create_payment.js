@@ -338,6 +338,117 @@ routerAdd(
       }
       serverAmount = body.amount
     }
+
+    // CUPOM DE DESCONTO (opcional; sem cupom, NADA muda). REvalidação no
+    // servidor (a rota /cupom/validar já respondeu ao frontend, mas quem cobra
+    // confia só no que vê aqui): ativo, não vencido, usos < max_uses (pagos +
+    // pendentes <24h) e applies_to cobrindo o product_type desta cobrança.
+    var couponCode = String(body.coupon_code || '')
+      .trim()
+      .toUpperCase()
+    var couponDiscount = 0
+    if (couponCode) {
+      var cupomRec = null
+      try {
+        var cupAch = $app.findRecordsByFilter('coupons', "code = '" + couponCode + "'", '', 1, 0)
+        if (cupAch.length) cupomRec = cupAch[0]
+      } catch (cupQErr) {
+        console.error('[create-payment][cupom] falha ao buscar cupom: ' + cupQErr.message)
+      }
+      if (!cupomRec || !cupomRec.getBool('active')) {
+        throw new BadRequestError('Cupom inválido')
+      }
+      var cupExp = ''
+      try {
+        cupExp = String(cupomRec.get('expires_at') || '').trim()
+      } catch (_) {}
+      if (cupExp && !isNaN(Date.parse(cupExp)) && Date.parse(cupExp) <= Date.now()) {
+        throw new BadRequestError('Cupom vencido')
+      }
+      var cupAplica = []
+      try {
+        cupAplica = cupomRec.get('applies_to') || []
+      } catch (_) {}
+      var cupCobre = false
+      for (var ca = 0; ca < cupAplica.length; ca++) {
+        if (String(cupAplica[ca]) === String(body.product_type || '')) {
+          cupCobre = true
+          break
+        }
+      }
+      if (!cupCobre) {
+        throw new BadRequestError('Cupom não vale para este produto')
+      }
+      var cupMax = 0
+      try {
+        cupMax = Number(cupomRec.get('max_uses') || 0)
+        if (isNaN(cupMax) || cupMax < 0) cupMax = 0
+      } catch (_) {}
+      if (cupMax > 0) {
+        var cupLimite = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+        var cupUsados = 0
+        try {
+          var rP = $app
+            .db()
+            .newQuery(
+              "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'paid'",
+            )
+            .bind({ code: couponCode })
+            .one()
+          var rQ = $app
+            .db()
+            .newQuery(
+              "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'pending' AND created >= {:limite}",
+            )
+            .bind({ code: couponCode, limite: cupLimite })
+            .one()
+          cupUsados = Number(rP.n || 0) + Number(rQ.n || 0)
+        } catch (cupDbErr) {
+          console.error('[create-payment][cupom] falha ao contar usos: ' + cupDbErr.message)
+          throw new BadRequestError('Erro ao validar o cupom. Tente novamente.')
+        }
+        if (cupUsados >= cupMax) {
+          throw new BadRequestError('Cupom esgotado')
+        }
+      }
+      // Desconto DEPOIS de todo o cálculo (promoção, Pix, 30% mentoria):
+      // % sobre o total; fixo em R$ sobre o total; nunca abaixo de R$ 5,00.
+      var cupTipo = ''
+      try {
+        cupTipo = String(cupomRec.getString('discount_type') || '')
+      } catch (_) {}
+      var cupValor = 0
+      try {
+        cupValor = Number(cupomRec.get('discount_value') || 0)
+      } catch (_) {}
+      if (cupTipo === 'percent' && cupValor > 0) {
+        couponDiscount = Math.round(((serverAmount * Math.min(100, cupValor)) / 100) * 100) / 100
+      } else if (cupTipo === 'fixed' && cupValor > 0) {
+        couponDiscount = Math.round(Math.min(cupValor, serverAmount) * 100) / 100
+      }
+      if (couponDiscount > 0 && serverAmount - couponDiscount < 5) {
+        couponDiscount = Math.round((serverAmount - 5) * 100) / 100
+        if (couponDiscount < 0) couponDiscount = 0
+      }
+      if (couponDiscount > 0) {
+        serverAmount = Math.round((serverAmount - couponDiscount) * 100) / 100
+        console.log(
+          '[create-payment][cupom] ' +
+            couponCode +
+            ' (' +
+            cupTipo +
+            ' ' +
+            cupValor +
+            ') sobre ' +
+            body.product_type +
+            ': desconto=' +
+            couponDiscount +
+            ' total=' +
+            serverAmount,
+        )
+      }
+    }
+
     if (!body.customer || !body.customer.name) {
       throw new BadRequestError('Nome do titular é obrigatório.')
     }
@@ -487,6 +598,11 @@ routerAdd(
       if (body.product_type === 'course' && body.course_id) {
         paymentRecord.set('course_id', body.course_id)
       }
+      // CUPOM — grava no payment o código aplicado e o desconto em R$ (0 = sem cupom)
+      if (couponCode && couponDiscount > 0) {
+        paymentRecord.set('coupon_code', couponCode)
+        paymentRecord.set('discount_amount', couponDiscount)
+      }
       // BLOCO 4 — grava a edição comprada (access_guard libera por este vínculo)
       if (body.product_type === 'magazine' && body.magazine_id) {
         paymentRecord.set('magazine_id', body.magazine_id)
@@ -525,12 +641,28 @@ routerAdd(
     }
 
     if (body.type === 'card') {
+      // CUPOM no cartão parcelado: as parcelas são recalculadas sobre o total
+      // COM desconto (amount do iPag já sai com o cupom aplicado).
+      var instFinal =
+        body.product_type === 'subscription' ? installments : body.card.installments || 1
+      if (couponDiscount > 0) {
+        try {
+          console.log(
+            '[create-payment][cupom] cartão parcelado: ' +
+              instFinal +
+              'x de ' +
+              Math.round((serverAmount / instFinal) * 100) / 100 +
+              ' (total com desconto=' +
+              serverAmount +
+              ')',
+          )
+        } catch (_) {}
+      }
       paymentData.payment = {
         type: 'card',
         method: body.card.method,
         capture: true,
-        installments:
-          body.product_type === 'subscription' ? installments : body.card.installments || 1,
+        installments: instFinal,
         card: body.card.token
           ? {
               token: body.card.token,

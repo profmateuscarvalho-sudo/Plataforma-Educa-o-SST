@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T22:42:17.598Z",
+  "generatedAt": "2026-12-20T23:07:44.672Z",
   "collections": [
     {
       "name": "users",
@@ -1370,6 +1370,18 @@
         {
           "name": "pix_reminder_sent_at",
           "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "coupon_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "discount_amount",
+          "type": "number",
           "required": false,
           "system": false
         }
@@ -5272,6 +5284,84 @@
         {
           "name": "granted_until",
           "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "coupons",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "discount_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["percent", "fixed"]
+        },
+        {
+          "name": "discount_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "applies_to",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["subscription", "magazine", "course", "mentorship"]
+        },
+        {
+          "name": "max_uses",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expires_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "note",
+          "type": "text",
           "required": false,
           "system": false
         },

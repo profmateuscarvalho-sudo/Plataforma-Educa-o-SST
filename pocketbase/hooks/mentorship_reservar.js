@@ -262,6 +262,113 @@ routerAdd(
         serverAmount = Math.max(0.01, Math.round(precoCheio * 0.7 * 100) / 100)
         descontoAplicado = true
       }
+
+      // CUPOM DE DESCONTO (opcional; sem cupom, NADA muda). REvalidação no
+      // servidor, DEPOIS do desconto de 30% de Prata/Ouro: ativo, não vencido,
+      // usos < max_uses (pagos + pendentes <24h), applies_to cobrindo
+      // 'mentorship'. % sobre o total; fixo em R$; final nunca < R$ 5,00.
+      var couponCode = String(body.coupon_code || '')
+        .trim()
+        .toUpperCase()
+      var couponDiscount = 0
+      if (couponCode) {
+        var cupomRec = null
+        try {
+          var cupAch = $app.findRecordsByFilter('coupons', "code = '" + couponCode + "'", '', 1, 0)
+          if (cupAch.length) cupomRec = cupAch[0]
+        } catch (cupQErr) {
+          console.error('[reservar][cupom] falha ao buscar cupom: ' + cupQErr.message)
+        }
+        if (!cupomRec || !cupomRec.getBool('active')) {
+          throw new BadRequestError('Cupom inválido')
+        }
+        var cupExp = ''
+        try {
+          cupExp = String(cupomRec.get('expires_at') || '').trim()
+        } catch (_) {}
+        if (cupExp && !isNaN(Date.parse(cupExp)) && Date.parse(cupExp) <= Date.now()) {
+          throw new BadRequestError('Cupom vencido')
+        }
+        var cupAplica = []
+        try {
+          cupAplica = cupomRec.get('applies_to') || []
+        } catch (_) {}
+        var cupCobre = false
+        for (var ca = 0; ca < cupAplica.length; ca++) {
+          if (String(cupAplica[ca]) === 'mentorship') {
+            cupCobre = true
+            break
+          }
+        }
+        if (!cupCobre) {
+          throw new BadRequestError('Cupom não vale para este produto')
+        }
+        var cupMax = 0
+        try {
+          cupMax = Number(cupomRec.get('max_uses') || 0)
+          if (isNaN(cupMax) || cupMax < 0) cupMax = 0
+        } catch (_) {}
+        if (cupMax > 0) {
+          var cupLimite = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+          var cupUsados = 0
+          try {
+            var rP = $app
+              .db()
+              .newQuery(
+                "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'paid'",
+              )
+              .bind({ code: couponCode })
+              .one()
+            var rQ = $app
+              .db()
+              .newQuery(
+                "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'pending' AND created >= {:limite}",
+              )
+              .bind({ code: couponCode, limite: cupLimite })
+              .one()
+            cupUsados = Number(rP.n || 0) + Number(rQ.n || 0)
+          } catch (cupDbErr) {
+            console.error('[reservar][cupom] falha ao contar usos: ' + cupDbErr.message)
+            throw new BadRequestError('Erro ao validar o cupom. Tente novamente.')
+          }
+          if (cupUsados >= cupMax) {
+            throw new BadRequestError('Cupom esgotado')
+          }
+        }
+        var cupTipo = ''
+        try {
+          cupTipo = String(cupomRec.getString('discount_type') || '')
+        } catch (_) {}
+        var cupValor = 0
+        try {
+          cupValor = Number(cupomRec.get('discount_value') || 0)
+        } catch (_) {}
+        if (cupTipo === 'percent' && cupValor > 0) {
+          couponDiscount = Math.round(((serverAmount * Math.min(100, cupValor)) / 100) * 100) / 100
+        } else if (cupTipo === 'fixed' && cupValor > 0) {
+          couponDiscount = Math.round(Math.min(cupValor, serverAmount) * 100) / 100
+        }
+        if (couponDiscount > 0 && serverAmount - couponDiscount < 5) {
+          couponDiscount = Math.round((serverAmount - 5) * 100) / 100
+          if (couponDiscount < 0) couponDiscount = 0
+        }
+        if (couponDiscount > 0) {
+          serverAmount = Math.round((serverAmount - couponDiscount) * 100) / 100
+          console.log(
+            '[reservar][cupom] ' +
+              couponCode +
+              ' (' +
+              cupTipo +
+              ' ' +
+              cupValor +
+              '): desconto=' +
+              couponDiscount +
+              ' total=' +
+              serverAmount,
+          )
+        }
+      }
+
       console.log(
         '[reservar] slot=' +
           slotId +
@@ -340,6 +447,11 @@ routerAdd(
       payment.set('product_type', 'mentorship')
       payment.set('mentorship_id', mentoriaId)
       payment.set('selected_slots', [slotId])
+      // CUPOM — grava no payment o código e o desconto em R$ (0 = sem cupom)
+      if (couponCode && couponDiscount > 0) {
+        payment.set('coupon_code', couponCode)
+        payment.set('discount_amount', couponDiscount)
+      }
       tx.save(payment)
 
       // --- mentorship_bookings: 'reservado' (= pending de pagamento), 30 min ---

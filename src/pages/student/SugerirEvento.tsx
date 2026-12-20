@@ -122,7 +122,8 @@ export default function SugerirEvento() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (enviando) return
-    const fd = new FormData(e.currentTarget)
+    const formEl = e.currentTarget
+    const fd = new FormData(formEl)
     const titulo = String(fd.get('title') || '').trim()
     const tipo = String(fd.get('type') || '')
     const data = String(fd.get('start_date') || '')
@@ -143,32 +144,41 @@ export default function SugerirEvento() {
     try {
       // status NÃO vai no create — a regra exige status:isset=false e o
       // servidor força 'pendente'. submitted_by é obrigatório na regra.
-      await pb.collection('sst_agenda').create({
-        title: titulo,
-        organizer: String(fd.get('organizer') || '').trim(),
-        type: tipo,
-        start_date: data,
-        end_date: String(fd.get('end_date') || ''),
-        mode,
-        city: online ? '' : String(fd.get('city') || '').trim(),
-        uf: online
+      // Upload via FormData (padrão do projeto, cf. submeter-artigo.ts).
+      const imagem = fd.get('image')
+      const upload = new FormData()
+      upload.append('title', titulo)
+      upload.append('organizer', String(fd.get('organizer') || '').trim())
+      upload.append('type', tipo)
+      upload.append('start_date', data)
+      upload.append('end_date', String(fd.get('end_date') || ''))
+      upload.append('mode', mode)
+      upload.append('city', online ? '' : String(fd.get('city') || '').trim())
+      upload.append(
+        'uf',
+        online
           ? ''
           : String(fd.get('uf') || '')
               .trim()
               .toUpperCase(),
-        venue: String(fd.get('venue') || '').trim(),
-        link: String(fd.get('link') || '').trim(),
-        price: String(fd.get('price') || 'Gratuito'),
-        description: String(fd.get('description') || '')
+      )
+      upload.append('venue', String(fd.get('venue') || '').trim())
+      upload.append('link', String(fd.get('link') || '').trim())
+      upload.append('price', String(fd.get('price') || 'Gratuito'))
+      upload.append(
+        'description',
+        String(fd.get('description') || '')
           .trim()
           .slice(0, 1000),
-        contact_email: String(fd.get('contact_email') || '').trim(),
-        submitted_by: user?.id,
-      })
+      )
+      upload.append('contact_email', String(fd.get('contact_email') || '').trim())
+      upload.append('submitted_by', user?.id || '')
+      if (imagem instanceof File && imagem.size > 0) upload.append('image', imagem)
+      await pb.collection('sst_agenda').create(upload)
       setOk(true)
       setErro('')
       carregarMinhas()
-      e.currentTarget.reset()
+      formEl.reset()
     } catch {
       setErro('Não foi possível enviar a sugestão agora. Tente novamente.')
     } finally {

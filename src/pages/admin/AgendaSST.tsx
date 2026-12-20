@@ -128,30 +128,30 @@ export default function AdminAgendaSST() {
   async function salvar(dados: AgendaEventoFormData, imageFile: File | null) {
     setSalvando(true)
     try {
-      const payload: Record<string, any> = {
-        title: dados.title,
-        organizer: dados.organizer,
-        type: dados.type,
-        start_date: dados.start_date,
-        end_date: dados.end_date || '',
-        mode: dados.mode,
-        city: dados.city,
-        uf: dados.uf,
-        venue: dados.venue,
-        link: dados.link,
-        price: dados.price,
-        description: dados.description,
-        featured: dados.featured,
-        status: dados.status,
-        contact_email: dados.contact_email,
-      }
+      // Upload via FormData (padrão do projeto, cf. submeter-artigo.ts): o SDK
+      // ignora arquivos passados como objeto plano ou como 2º argumento.
+      const form = new FormData()
+      form.append('title', dados.title)
+      form.append('organizer', dados.organizer)
+      form.append('type', dados.type)
+      form.append('start_date', dados.start_date)
+      form.append('end_date', dados.end_date || '')
+      form.append('mode', dados.mode)
+      form.append('city', dados.city)
+      form.append('uf', dados.uf)
+      form.append('venue', dados.venue)
+      form.append('link', dados.link)
+      form.append('price', dados.price)
+      form.append('description', dados.description)
+      form.append('featured', String(dados.featured))
+      form.append('status', dados.status)
+      form.append('contact_email', dados.contact_email)
+      if (imageFile) form.append('image', imageFile)
       let rec
       if (editando) {
-        rec = await pb
-          .collection(COL)
-          .update(editando.id, payload, imageFile ? { image: imageFile } : undefined)
+        rec = await pb.collection(COL).update(editando.id, form)
       } else {
-        rec = await pb.collection(COL).create(payload, imageFile ? { image: imageFile } : undefined)
+        rec = await pb.collection(COL).create(form)
       }
       setEventos((prev) => {
         const mapeado = mapRecord(rec)

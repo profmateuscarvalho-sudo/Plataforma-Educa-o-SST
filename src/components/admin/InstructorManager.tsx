@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Plus, Trash2, Edit } from 'lucide-react'
+import { Plus, Trash2, Edit, UserRound } from 'lucide-react'
 import {
   getInstructors,
   createInstructor,
@@ -134,12 +134,16 @@ export function InstructorManager() {
               {instructors.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell>
-                    {m.photo && (
+                    {m.photo ? (
                       <img
-                        src={pb.files.getUrl(m, m.photo)}
-                        alt={m.name}
+                        src={pb.files.getUrl(m, m.photo, { thumb: '100x100' })}
+                        alt={`Foto de ${m.name}`}
                         className="w-10 h-10 rounded-full object-cover"
                       />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">
+                        <UserRound className="w-5 h-5 text-slate-400" aria-hidden="true" />
+                      </div>
                     )}
                   </TableCell>
                   <TableCell className="font-medium">{m.name}</TableCell>

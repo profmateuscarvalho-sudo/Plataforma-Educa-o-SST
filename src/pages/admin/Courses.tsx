@@ -2,16 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Badge } from '@/components/ui/badge'
 import {
   Table,
   TableBody,
@@ -20,25 +11,31 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Plus, Trash2, Edit, BookOpen } from 'lucide-react'
-import { getCourses, createCourse, updateCourse, deleteCourse } from '@/services/courses'
-import { Course } from '@/types'
+import { Plus, Trash2, Edit, BookOpen, UserRound } from 'lucide-react'
+import { getCourses, deleteCourse } from '@/services/courses'
+import { getInstructors } from '@/services/instructors'
+import { Course, Instructor } from '@/types'
 import { toast } from '@/hooks/use-toast'
-import { extractFieldErrors, type FieldErrors, getErrorMessage } from '@/lib/pocketbase/errors'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
 import { InstructorManager } from '@/components/admin/InstructorManager'
+import { CourseFormDialog } from '@/components/admin/CourseFormDialog'
 
 export default function AdminCourses() {
   const [courses, setCourses] = useState<Course[]>([])
+  const [instructors, setInstructors] = useState<Instructor[]>([])
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Course | null>(null)
-  const [isFree, setIsFree] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
 
-  const load = () => getCourses().then(setCourses).catch(console.error)
+  const load = () =>
+    Promise.all([getCourses(), getInstructors()])
+      .then(([cs, ins]) => {
+        setCourses(cs)
+        setInstructors(ins)
+      })
+      .catch(console.error)
 
   useEffect(() => {
     load()
@@ -47,36 +44,18 @@ export default function AdminCourses() {
   useRealtime('courses', () => {
     load()
   })
+  useRealtime('instructors', () => {
+    load()
+  })
 
   const handleOpen = (c?: Course) => {
     setEditing(c || null)
-    setIsFree(c?.is_free || false)
-    setFieldErrors({})
     setOpen(true)
   }
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    setFieldErrors({})
-    const fd = new FormData(e.currentTarget)
-    fd.set('is_free', String(isFree))
-    const thumb = fd.get('thumbnail') as File
-    if (!thumb?.size) fd.delete('thumbnail')
-
-    try {
-      if (editing) {
-        await updateCourse(editing.id, fd)
-        toast({ title: 'Curso atualizado com sucesso' })
-      } else {
-        await createCourse(fd)
-        toast({ title: 'Curso criado com sucesso' })
-      }
-      setOpen(false)
-      load()
-    } catch (err) {
-      setFieldErrors(extractFieldErrors(err))
-      toast({ title: 'Erro ao salvar', description: getErrorMessage(err), variant: 'destructive' })
-    }
+  const handleSaved = () => {
+    setOpen(false)
+    load()
   }
 
   const handleDelete = async (id: string) => {
@@ -115,6 +94,7 @@ export default function AdminCourses() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Curso</TableHead>
+                    <TableHead>Professores</TableHead>
                     <TableHead>Categoria</TableHead>
                     <TableHead>Preço</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
@@ -136,7 +116,42 @@ export default function AdminCourses() {
                               <BookOpen className="w-4 h-4 text-slate-400" />
                             </div>
                           )}
-                          {course.title}
+                          <div>
+                            <div>{course.title}</div>
+                            {course.coming_soon && (
+                              <Badge className="mt-1 bg-yellow-100 text-yellow-800 border border-yellow-300 hover:bg-yellow-100">
+                                Em breve{course.launch_label ? ` — ${course.launch_label}` : ''}
+                              </Badge>
+                            )}
+                            {!course.coming_soon && course.launch_label && (
+                              <div className="text-xs text-muted-foreground mt-0.5">
+                                {course.launch_label}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(course.expand?.instructors || []).map((i) => (
+                            <div key={i.id} className="flex items-center gap-1.5" title={i.name}>
+                              {i.photo ? (
+                                <img
+                                  src={pb.files.getUrl(i, i.photo, { thumb: '100x100' })}
+                                  alt={i.name}
+                                  className="w-6 h-6 rounded-full object-cover"
+                                />
+                              ) : (
+                                <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center">
+                                  <UserRound className="w-3.5 h-3.5 text-slate-400" />
+                                </span>
+                              )}
+                              <span className="text-sm">{i.name}</span>
+                            </div>
+                          ))}
+                          {!(course.expand?.instructors || []).length && (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>{course.category}</TableCell>
@@ -153,7 +168,7 @@ export default function AdminCourses() {
                           <Link to={`/admin/cursos/${course.id}`}>Currículo</Link>
                         </Button>
                         <Button variant="ghost" size="icon" onClick={() => handleOpen(course)}>
-                          <Edit className="w-4 h-4" />
+                          <Edit className="w-4 h-4" aria-label={`Editar ${course.title}`} />
                         </Button>
                         <Button
                           variant="ghost"
@@ -161,14 +176,14 @@ export default function AdminCourses() {
                           className="text-red-600"
                           onClick={() => handleDelete(course.id)}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-label={`Excluir ${course.title}`} />
                         </Button>
                       </TableCell>
                     </TableRow>
                   ))}
                   {courses.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                         Nenhum curso cadastrado.
                       </TableCell>
                     </TableRow>
@@ -184,60 +199,13 @@ export default function AdminCourses() {
         </TabsContent>
       </Tabs>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Editar Curso' : 'Novo Curso'}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label>Título *</Label>
-              <Input name="title" defaultValue={editing?.title} required />
-              {fieldErrors.title && (
-                <p className="text-xs text-red-500 mt-1">{fieldErrors.title}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Categoria</Label>
-              <Select name="category" defaultValue={editing?.category || 'Medicina do Trabalho'}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Medicina do Trabalho">Medicina do Trabalho</SelectItem>
-                  <SelectItem value="Segurança do Trabalho">Segurança do Trabalho</SelectItem>
-                  <SelectItem value="Gestão de SST">Gestão de SST</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Descrição</Label>
-              <Input name="description" defaultValue={editing?.description} />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Preço (R$)</Label>
-                <Input name="price" type="number" step="0.01" defaultValue={editing?.price} />
-              </div>
-              <div className="space-y-2">
-                <Label>Vídeo Promocional (Panda ID)</Label>
-                <Input name="panda_video_id" defaultValue={editing?.panda_video_id} />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label>Thumbnail (Capa)</Label>
-              <Input type="file" name="thumbnail" accept="image/*" />
-            </div>
-            <div className="flex items-center gap-2 pt-2">
-              <Switch id="is_free" checked={isFree} onCheckedChange={setIsFree} />
-              <Label htmlFor="is_free">Acesso Gratuito</Label>
-            </div>
-            <Button type="submit" className="w-full">
-              {editing ? 'Salvar Alterações' : 'Criar Curso'}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CourseFormDialog
+        open={open}
+        onOpenChange={setOpen}
+        course={editing}
+        instructors={instructors}
+        onSaved={handleSaved}
+      />
     </div>
   )
 }

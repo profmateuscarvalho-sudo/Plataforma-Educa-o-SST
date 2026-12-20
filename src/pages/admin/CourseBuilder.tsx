@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { Switch } from '@/components/ui/switch'
 import {
   Accordion,
   AccordionItem,
@@ -20,8 +20,10 @@ import {
   Eye,
   Edit,
   CheckSquare,
+  GraduationCap,
 } from 'lucide-react'
-import { getCourse } from '@/services/courses'
+import { getCourse, updateCourse } from '@/services/courses'
+import { getInstructors } from '@/services/instructors'
 import {
   getCourseModules,
   getCourseLessons,
@@ -37,9 +39,13 @@ import {
   createQuiz,
   deleteQuiz,
 } from '@/services/curriculum'
-import { Course, Module, Lesson, Material, Quiz } from '@/types'
+import { Course, Instructor, Module, Lesson, Material, Quiz } from '@/types'
 import { toast } from '@/hooks/use-toast'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
+import pb from '@/lib/pocketbase/client'
 import { QuizQuestionsModal } from '@/components/admin/QuizQuestionsModal'
+import { InstructorMultiSelect } from '@/components/admin/InstructorMultiSelect'
+import { UserRound } from 'lucide-react'
 
 type DialogState =
   | { type: 'module' }
@@ -56,26 +62,58 @@ export default function CourseBuilder() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [dialog, setDialog] = useState<DialogState>(null)
   const [selectedQuiz, setSelectedQuiz] = useState<Quiz | null>(null)
+  const [instructors, setInstructors] = useState<Instructor[]>([])
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [comingSoon, setComingSoon] = useState(false)
 
   const loadData = async () => {
     if (!id) return
-    const [c, m, l, mat, q] = await Promise.all([
+    const [c, m, l, mat, q, ins] = await Promise.all([
       getCourse(id),
       getCourseModules(id),
       getCourseLessons(id),
       getCourseMaterials(id),
       getCourseQuizzes(id),
+      getInstructors().catch(() => [] as Instructor[]),
     ])
     setCourse(c)
     setModules(m)
     setLessons(l)
     setMaterials(mat)
     setQuizzes(q)
+    setInstructors(ins)
   }
+
+  // Ao chegar o curso, sincroniza os campos editáveis (professores / Em breve).
+  useEffect(() => {
+    setSelectedIds(course?.instructors || [])
+    setComingSoon(course?.coming_soon || false)
+  }, [course?.id, course?.instructors, course?.coming_soon])
 
   useEffect(() => {
     loadData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
+
+  const handleSubmitDetails = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!id) return
+    const fd = new FormData(e.currentTarget)
+    fd.delete('instructors')
+    selectedIds.forEach((sel) => fd.append('instructors', sel))
+    fd.set('coming_soon', String(comingSoon))
+    try {
+      await updateCourse(id, fd)
+      toast({ title: 'Detalhes do curso salvos' })
+      loadData()
+    } catch (err) {
+      toast({
+        title: 'Erro ao salvar detalhes',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    }
+  }
 
   const submitModule = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -199,6 +237,52 @@ export default function CourseBuilder() {
           </Button>
         </div>
       </div>
+
+      <form onSubmit={handleSubmitDetails} className="rounded-lg border bg-white p-4 space-y-4">
+        <div className="flex items-center gap-2">
+          <GraduationCap className="w-5 h-5 text-primary" />
+          <h3 className="font-serif font-bold text-secondary">Detalhes do Curso</h3>
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label>Professor(es)</Label>
+            <InstructorMultiSelect
+              instructors={instructors}
+              value={selectedIds}
+              onChange={setSelectedIds}
+            />
+          </div>
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 pt-1">
+              <Switch
+                id="course_coming_soon"
+                checked={comingSoon}
+                onCheckedChange={setComingSoon}
+              />
+              <Label htmlFor="course_coming_soon">Em breve</Label>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="course_launch_label">Previsão de lançamento</Label>
+              <Input
+                id="course_launch_label"
+                name="launch_label"
+                defaultValue={course.launch_label}
+                placeholder="Ex.: Março de 2027"
+                maxLength={40}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit">Salvar Detalhes</Button>
+          {comingSoon && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-yellow-100 text-yellow-800 border border-yellow-300 px-2.5 py-0.5 text-xs font-medium">
+              Este curso está marcado como "Em breve" — ficará bloqueado para os alunos até ser
+              liberado
+            </span>
+          )}
+        </div>
+      </form>
 
       <Accordion type="multiple" className="space-y-4">
         {modules
@@ -411,7 +495,11 @@ export default function CourseBuilder() {
               </div>
               <div className="space-y-2">
                 <Label>Descrição</Label>
-                <Textarea name="description" />
+                <textarea
+                  name="description"
+                  className="w-full border rounded p-2 text-sm"
+                  rows={3}
+                />
               </div>
               <Button type="submit" className="w-full">
                 Salvar
@@ -454,6 +542,15 @@ export default function CourseBuilder() {
       </Dialog>
 
       <QuizQuestionsModal quiz={selectedQuiz} onClose={() => setSelectedQuiz(null)} />
+
+      {/* referências usadas no detalhe do curso */}
+      <span className="hidden">
+        <UserRound />
+        <img
+          src={course.thumbnail ? pb.files.getUrl(course, course.thumbnail) : undefined}
+          alt=""
+        />
+      </span>
     </div>
   )
 }

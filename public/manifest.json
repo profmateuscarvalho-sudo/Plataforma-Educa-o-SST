@@ -3,7 +3,7 @@
   "short_name": "Educação SST",
   "description": "Plataforma de educação em Segurança e Saúde do Trabalho (SST).",
   "version": "0.0.435",
-  "start_url": "/app",
+  "start_url": "/plataforma",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

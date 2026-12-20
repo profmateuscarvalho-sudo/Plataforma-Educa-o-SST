@@ -177,7 +177,7 @@ export function registerAppServiceWorker(): void {
   // cada publicação reinstalar o worker (URL nova ⇒ byte-check difere ⇒ install),
   // e o activate() do worker novo limpa os caches das versões anteriores.
   navigator.serviceWorker
-    .register(`/sw.js?v=${encodeURIComponent(APP_VERSION)}`, { scope: '/' })
+    .register(`/sw.js?v=${encodeURIComponent(APP_VERSION)}-plataforma`, { scope: '/' })
     .then((registration) => {
       registrationInstance = registration
 

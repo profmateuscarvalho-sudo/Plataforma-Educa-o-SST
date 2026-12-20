@@ -39,7 +39,7 @@ var MAX_ASSET_ENTRIES = 400
 var MAX_READING_ENTRIES = 200
 var MAX_SHELL_ENTRIES = 60
 
-const APP_SCREENS = ['/app', '/app/', '/app/estudar', '/app/cases', '/app/perfil', '/login']
+const APP_SCREENS = ['/plataforma', '/plataforma/perfil', '/login']
 
 // Instalação: pré-armazena as telas essenciais no cache do app e assume o controle imediatamente
 self.addEventListener('install', (event) => {
@@ -125,7 +125,7 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(SHELL_CACHE)
           const cached =
             (await cache.match(request, { ignoreSearch: true })) ||
-            (await cache.match('/app')) ||
+            (await cache.match('/plataforma')) ||
             (await cache.match('/'))
           if (cached) return cached
           return new Response(

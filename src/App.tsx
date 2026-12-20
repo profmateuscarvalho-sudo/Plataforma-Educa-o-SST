@@ -35,11 +35,6 @@ import SimuladoSession from './pages/public/SimuladoSession'
 import Planos from './pages/Planos'
 import Assinar from './pages/Assinar'
 
-import AppLayout from './pages/app/AppLayout'
-import AppHome from './pages/app/Home'
-import AppStudy from './pages/app/Study'
-import AppProfile from './pages/app/Profile'
-
 import StudentDashboard from './pages/student/Dashboard'
 import CourseLesson from './pages/student/Lesson'
 import StudentDocumentaries from './pages/student/Documentaries'
@@ -142,14 +137,12 @@ const App = () => (
             <Route path="/plataforma/documentarios/:id" element={<DocumentaryViewer />} />
             <Route path="/plataforma/simulados/:id" element={<SimuladoSession />} />
 
-            <Route element={<AppLayout />}>
-              <Route path="/app" element={<AppHome />} />
-              <Route path="/app/estudar" element={<AppStudy />} />
-              <Route path="/app/agora/*" element={<Navigate to="/app" replace />} />
-              <Route path="/app/agora" element={<Navigate to="/app" replace />} />
-              <Route path="/app/cases" element={<Navigate to="/app" replace />} />
-              <Route path="/app/perfil" element={<AppProfile />} />
-            </Route>
+            {/* App mobile antigo (v0.0.556+): todas as rotas /app/* viram
+                redirecionamento (replace) para o Hub novo em /plataforma. */}
+            <Route path="/app" element={<Navigate to="/plataforma" replace />} />
+            <Route path="/app/*" element={<Navigate to="/plataforma" replace />} />
+            <Route path="/app/estudar" element={<Navigate to="/plataforma" replace />} />
+            <Route path="/app/perfil" element={<Navigate to="/plataforma/perfil" replace />} />
 
             <Route element={<StudentLayout />}>
               <Route path="/plataforma" element={<StudentDashboard />} />

@@ -2,7 +2,6 @@
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './main.css'
-import './app.css'
 import './i18n'
 
 import { registerAppServiceWorker } from './lib/pwa'

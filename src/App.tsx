@@ -16,6 +16,9 @@ import CourseDetails from './pages/CourseDetails'
 import Mentorias from './pages/Mentorias'
 import Revistas from './pages/Revistas'
 import Noticias from './pages/Noticias'
+import AgendaSST from './pages/AgendaSST'
+import SugerirEvento from './pages/student/SugerirEvento'
+import { AgendaGuard } from './components/AgendaGuard'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
@@ -107,6 +110,7 @@ const App = () => (
               <Route path="/mentorias" element={<Mentorias />} />
               <Route path="/revistas" element={<Revistas />} />
               <Route path="/noticias" element={<Noticias />} />
+              <Route path="/agenda-sst" element={<AgendaSST />} />
               <Route path="/noticias/:id" element={<NewsDetails />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
@@ -167,6 +171,14 @@ const App = () => (
               <Route path="/plataforma/live/:id" element={<StudentLive />} />
               <Route path="/plataforma/live-sessions" element={<StudentLiveSessions />} />
               <Route path="/plataforma/perfil" element={<StudentProfile />} />
+              <Route
+                path="/plataforma/agenda-sst/sugerir"
+                element={
+                  <AgendaGuard>
+                    <SugerirEvento />
+                  </AgendaGuard>
+                }
+              />
             </Route>
 
             <Route element={<AdminLayout />}>

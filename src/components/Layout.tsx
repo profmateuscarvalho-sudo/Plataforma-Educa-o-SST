@@ -71,6 +71,7 @@ export default function Layout() {
     { name: t('nav.simulados'), href: '/simulados' },
     { name: t('nav.magazines'), href: '/revistas' },
     { name: t('nav.news'), href: '/noticias' },
+    { name: 'Agenda SST', href: '/agenda-sst' },
     { name: t('nav.plans'), href: '/planos' },
   ]
 

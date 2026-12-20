@@ -17,6 +17,7 @@ import {
   type HubMuralTipo,
 } from '@/components/hub/HubDevelopMural'
 import { MentorshipList } from '@/components/student/MentorshipList'
+import { HubAgendaCard } from '@/components/hub/HubAgendaCard'
 import { ProductCard } from '@/components/student/ProductCard'
 import { MyMagazinesSection } from '@/components/student/MyMagazinesSection'
 import { Button } from '@/components/ui/button'
@@ -328,6 +329,10 @@ export default function StudentDashboard() {
                     <HubDevLinha key={item.title} item={item} indice={i} />
                   ))}
                 </div>
+
+                {/* Agenda SST: TODOS os planos (inclusive Free) — os 3 próximos
+                    eventos publicados, via listagem pública da sst_agenda. */}
+                <HubAgendaCard />
 
                 <MyMagazinesSection
                   userId={user.id}

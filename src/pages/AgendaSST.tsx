@@ -1,0 +1,314 @@
+// Página pública /agenda-sst — acessível SEM login, visual do site público
+// (mesmo Layout/Header/Footer das outras páginas públicas). Lista os eventos
+// publicados da sst_agenda (listRule pública) AGRUPADOS POR MÊS, com filtros
+// em pílulas/selects (mês, tipo, modalidade, UF, "Só gratuitos"), link
+// discreto para os eventos passados e botão "Sugerir um evento".
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { ChevronDown, Loader2 } from 'lucide-react'
+import { PageHeader } from '@/components/PageHeader'
+import { EventoCard } from '@/components/agenda/EventoCard'
+import {
+  AGENDA_MODALIDADES,
+  AGENDA_TIPOS,
+  agruparPorMes,
+  type EventoAgenda,
+} from '@/services/sst-agenda'
+import { listarEventosPassados, listarProximosEventos } from '@/services/sst-agenda'
+import { withUtms } from '@/lib/utm'
+import { useAuth } from '@/hooks/use-auth'
+
+type Filtros = {
+  mes: string // "2027-3" (0-based) ou ""
+  tipo: string
+  modalidade: string
+  uf: string
+  soGratuitos: boolean
+}
+
+const FILTROS_INICIAIS: Filtros = { mes: '', tipo: '', modalidade: '', uf: '', soGratuitos: false }
+
+function SelectFiltro({
+  label,
+  value,
+  onChange,
+  opcoes,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  opcoes: { value: string; label: string }[]
+}) {
+  const id = `filtro-${label.toLowerCase().replace(/\s+/g, '-')}`
+  return (
+    <div className="relative">
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 w-full appearance-none rounded-full border border-[#E6E0D2] bg-white pl-4 pr-8 text-[13px] font-semibold text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+      >
+        {opcoes.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8375]"
+        aria-hidden="true"
+      />
+    </div>
+  )
+}
+
+// Pílula de toggle ("Só gratuitos" / "Passados" na listagem).
+function Pilula({
+  ativo,
+  onClick,
+  children,
+  ariaPressed,
+}: {
+  ativo: boolean
+  onClick: () => void
+  children: React.ReactNode
+  ariaPressed?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={ariaPressed}
+      className={
+        'inline-flex h-9 items-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18] ' +
+        (ativo
+          ? 'bg-[#1C1B18] text-[#FAF8F3]'
+          : 'border border-[#E6E0D2] bg-white text-[#1C1B18] hover:bg-[#F4F1E8]')
+      }
+    >
+      {children}
+    </button>
+  )
+}
+
+export default function AgendaSST() {
+  const { user } = useAuth()
+  const location = useLocation()
+  // "Sugerir um evento": preserva UTMs da URL atual como o padrão do site.
+  const linkSugerir = user
+    ? '/plataforma/agenda-sst/sugerir'
+    : `/login?redirect=${encodeURIComponent('/plataforma/agenda-sst/sugerir')}`
+  const linkSugerirComUtms = withUtms(linkSugerir, location.search)
+  const [proximos, setProximos] = useState<EventoAgenda[]>([])
+  const [passados, setPassados] = useState<EventoAgenda[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState(false)
+  const [verPassados, setVerPassados] = useState(false)
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIAIS)
+
+  useEffect(() => {
+    let vivo = true
+    setCarregando(true)
+    // Carrega futuros e passados de uma vez (a página alterna entre eles sem
+    // nova busca — a coleção é pequena e a regra pública já limita).
+    Promise.all([listarProximosEventos(), listarEventosPassados()])
+      .then(([futuros, anteriores]) => {
+        if (!vivo) return
+        setProximos(futuros)
+        setPassados(anteriores)
+        setErro(false)
+      })
+      .catch(() => {
+        if (vivo) setErro(true)
+      })
+      .finally(() => {
+        if (vivo) setCarregando(false)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [])
+
+  // Mês da URL do evento no formato "AAAA-M" (0-based, como em agruparPorMes).
+  const opcoesMes = useMemo(() => {
+    const chaves = new Set<string>()
+    for (const e of proximos) {
+      const d = new Date(e.start_date)
+      chaves.add(`${d.getFullYear()}-${d.getMonth()}`)
+    }
+    return [...chaves]
+      .sort((a, b) => {
+        const [ay, am] = a.split('-').map(Number)
+        const [by, bm] = b.split('-').map(Number)
+        return ay === by ? am - by : ay - by
+      })
+      .map((chave) => {
+        const [y, m] = chave.split('-').map(Number)
+        const nome = new Date(y, m, 1).toLocaleDateString('pt-BR', { month: 'long' })
+        return { value: chave, label: `${nome.charAt(0).toUpperCase()}${nome.slice(1)} de ${y}` }
+      })
+  }, [proximos])
+
+  const ufs = useMemo(
+    () => [...new Set(proximos.map((e) => e.uf?.trim()).filter(Boolean))].sort(),
+    [proximos],
+  )
+
+  const base = verPassados ? passados : proximos
+  const filtrados = useMemo(() => {
+    return base.filter((e) => {
+      if (filtros.mes) {
+        const d = new Date(e.start_date)
+        if (`${d.getFullYear()}-${d.getMonth()}` !== filtros.mes) return false
+      }
+      if (filtros.tipo && e.type !== filtros.tipo) return false
+      if (filtros.modalidade && e.mode !== filtros.modalidade) return false
+      if (filtros.uf && e.uf?.trim() !== filtros.uf) return false
+      if (filtros.soGratuitos && e.price !== 'Gratuito') return false
+      return true
+    })
+  }, [base, filtros])
+
+  const grupos = useMemo(() => agruparPorMes(filtrados), [filtrados])
+  const temFiltro = Object.entries(filtros).some(([, v]) => v !== '' && v !== false)
+
+  return (
+    <div className="min-h-[calc(100dvh-80px)] bg-[#FAF8F3] pb-16">
+      <PageHeader
+        title="Agenda SST"
+        description="Congressos, feiras, cursos, lives e datas importantes da segurança e saúde no trabalho"
+      />
+
+      <div className="mx-auto max-w-5xl px-4">
+        {/* Filtros: mês, tipo, modalidade, UF e "Só gratuitos" */}
+        <section aria-label="Filtros da agenda" className="mb-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectFiltro
+              label="Mês"
+              value={filtros.mes}
+              onChange={(v) => setFiltros((f) => ({ ...f, mes: v }))}
+              opcoes={[{ value: '', label: 'Todos os meses' }, ...opcoesMes]}
+            />
+            <SelectFiltro
+              label="Tipo"
+              value={filtros.tipo}
+              onChange={(v) => setFiltros((f) => ({ ...f, tipo: v }))}
+              opcoes={[
+                { value: '', label: 'Todos os tipos' },
+                ...AGENDA_TIPOS.map((t) => ({ value: t, label: t })),
+              ]}
+            />
+            <SelectFiltro
+              label="Modalidade"
+              value={filtros.modalidade}
+              onChange={(v) => setFiltros((f) => ({ ...f, modalidade: v }))}
+              opcoes={[
+                { value: '', label: 'Todas as modalidades' },
+                ...AGENDA_MODALIDADES.map((m) => ({ value: m, label: m })),
+              ]}
+            />
+            <SelectFiltro
+              label="UF"
+              value={filtros.uf}
+              onChange={(v) => setFiltros((f) => ({ ...f, uf: v }))}
+              opcoes={[
+                { value: '', label: 'Todas as UFs' },
+                ...ufs.map((uf) => ({ value: uf!, label: uf! })),
+              ]}
+            />
+            <Pilula
+              ativo={filtros.soGratuitos}
+              ariaPressed={filtros.soGratuitos}
+              onClick={() => setFiltros((f) => ({ ...f, soGratuitos: !f.soGratuitos }))}
+            >
+              Só gratuitos
+            </Pilula>
+            {temFiltro && (
+              <button
+                type="button"
+                onClick={() => setFiltros(FILTROS_INICIAIS)}
+                className="text-[13px] font-semibold text-[#8A8375] underline hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Ação principal: sugerir um evento (logado → plataforma; anônimo → login com redirect) */}
+        <div className="mb-8 flex justify-center">
+          <Link
+            to={linkSugerirComUtms}
+            className="inline-flex h-11 items-center rounded-full bg-[#FDBE2D] px-6 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#e0a724] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+          >
+            Sugerir um evento
+          </Link>
+        </div>
+
+        {carregando ? (
+          <div className="flex items-center justify-center py-16 text-[#5F5A4F]" role="status">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+            Carregando agenda...
+          </div>
+        ) : erro ? (
+          <p className="rounded-[14px] border border-[#E6E0D2] bg-white p-8 text-center text-[#5F5A4F]">
+            Não foi possível carregar a agenda agora. Tente novamente em instantes.
+          </p>
+        ) : grupos.length === 0 ? (
+          <p className="rounded-[14px] border border-[#E6E0D2] bg-white p-8 text-center text-[#5F5A4F]">
+            {verPassados
+              ? 'Nenhum evento passado encontrado com esses filtros.'
+              : 'Nenhum evento futuro encontrado com esses filtros.'}
+          </p>
+        ) : (
+          <div className="space-y-10">
+            {grupos.map((grupo) => (
+              <section key={grupo.chave} aria-label={grupo.cabecalho}>
+                <h2 className="mb-4 font-serif text-[22px] font-bold text-[#1C1B18]">
+                  {grupo.cabecalho}
+                </h2>
+                <div className="space-y-4">
+                  {grupo.eventos.map((ev) => (
+                    <EventoCard key={ev.id} evento={ev} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+
+        {!carregando && !erro && passados.length > 0 && !verPassados && (
+          <div className="mt-10 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setVerPassados(true)
+                setFiltros(FILTROS_INICIAIS)
+              }}
+              className="text-[13px] font-semibold text-[#8A8375] underline hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+            >
+              Ver eventos passados
+            </button>
+          </div>
+        )}
+        {verPassados && (
+          <div className="mt-10 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setVerPassados(false)
+                setFiltros(FILTROS_INICIAIS)
+              }}
+              className="text-[13px] font-semibold text-[#8A8375] underline hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+            >
+              ← Voltar para os próximos eventos
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

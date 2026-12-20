@@ -143,7 +143,7 @@ export default function AgendaSST() {
       .sort((a, b) => {
         const [ay, am] = a.split('-').map(Number)
         const [by, bm] = b.split('-').map(Number)
-        return ay === by ? am - by : ay - by
+        return ay === by ? am - bm : ay - by
       })
       .map((chave) => {
         const [y, m] = chave.split('-').map(Number)
@@ -171,7 +171,8 @@ export default function AgendaSST() {
     })
   }, [base, filtros])
 
-  const grupos = useMemo(() => agruparPorMes(filtrados), [filtrados])
+  // Passados: meses na ordem INVERSA (mais recente primeiro), eventos decrescentes.
+  const grupos = useMemo(() => agruparPorMes(filtrados, verPassados), [filtrados, verPassados])
   const temFiltro = Object.entries(filtros).some(([, v]) => v !== '' && v !== false)
 
   return (

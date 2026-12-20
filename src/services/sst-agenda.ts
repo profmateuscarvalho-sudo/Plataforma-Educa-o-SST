@@ -163,9 +163,14 @@ export function chaveMes(iso: string): string {
   return `${y}-${m}`
 }
 
-/** Agrupa por mês (chave YYYY-M) mantendo featured primeiro dentro do grupo. */
+/**
+ * Agrupa por mês (chave YYYY-M) mantendo featured primeiro dentro do grupo.
+ * decrescente=true (eventos passados): meses mais recentes primeiro e eventos
+ * do mês em ordem decrescente de data.
+ */
 export function agruparPorMes(
   eventos: EventoAgenda[],
+  decrescente = false,
 ): { chave: string; cabecalho: string; eventos: EventoAgenda[] }[] {
   const mapa = new Map<string, EventoAgenda[]>()
   for (const e of eventos) {
@@ -177,14 +182,16 @@ export function agruparPorMes(
     .sort((a, b) => {
       const [ay, am] = a[0].split('-').map(Number)
       const [by, bm] = b[0].split('-').map(Number)
-      return ay === by ? am - by : ay - by
+      const ordem = ay === by ? am - bm : ay - by
+      return decrescente ? -ordem : ordem
     })
     .map(([chave, lista]) => ({
       chave,
       cabecalho: cabecalhoMes(lista[0].start_date),
       eventos: [...lista].sort((a, b) => {
         if (a.featured !== b.featured) return a.featured ? -1 : 1
-        return parteData(a.start_date).localeCompare(parteData(b.start_date))
+        const cmp = parteData(a.start_date).localeCompare(parteData(b.start_date))
+        return decrescente ? -cmp : cmp
       }),
     }))
 }

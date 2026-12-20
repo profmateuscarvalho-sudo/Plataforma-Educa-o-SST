@@ -27,12 +27,8 @@
 // nela; revistas/cursos têm telas próprias, mas o lembrete cobre assinatura).
 //
 // SECRETS: BREVO_API_KEY — lido via $secrets.get com .trim(); NUNCA logar.
-//
-// *** TEMP-SONDA (remover antes do commit): cron '* * * * *', janela mínima
-// *** de 12 s, filtro payment_message='TESTE_PIX_REMINDER' e rotas
-// *** /backend/v1/pix-reminder/test-setup e test-cleanup (sem auth).
 // ---------------------------------------------------------------------------
-cronAdd('pix_lembrete', '* * * * *', function () {
+cronAdd('pix_lembrete', '0,30 * * * *', function () {
   var agora = Date.now()
 
   // Janela 08h–21h em São Paulo (America/Sao_Paulo, UTC-3, sem DST).
@@ -52,7 +48,7 @@ cronAdd('pix_lembrete', '* * * * *', function () {
     return
   }
 
-  var horaMin = 12 * 1000 // TEMP-SONDA: em produção volta a ser 2 * 3600 * 1000
+  var horaMin = 2 * 3600 * 1000
   var horaMax = 22 * 3600 * 1000
   var cutoffMin = new Date(agora - horaMax).toISOString() // criado > 22 h atrás: fora
   var cutoffMax = new Date(agora - horaMin).toISOString() // criado <= 2 h atrás: ainda cedo
@@ -152,8 +148,7 @@ cronAdd('pix_lembrete', '* * * * *', function () {
           cutoffMin +
           "' && created < '" +
           cutoffMax +
-          "' && pix_reminder_sent_at = ''" +
-          " && payment_message = 'TESTE_PIX_REMINDER'", // TEMP-SONDA: só o registro de teste
+          "' && pix_reminder_sent_at = ''",
         '-created',
         200,
         off,
@@ -328,70 +323,4 @@ cronAdd('pix_lembrete', '* * * * *', function () {
   if (enviados > 0 || falhas > 0) {
     console.log('[pix-lembrete] enviados=' + enviados + ' falhas=' + falhas)
   }
-})
-
-// TEMP-SONDA: rotas de teste (sem auth) — REMOVER antes do commit.
-routerAdd('GET', '/backend/v1/pix-reminder/test-setup', function (e) {
-  var usersCol = $app.findCollectionByNameOrId('users')
-  var userEmail = 'teste+temp@educacaosst.com.br'
-  var u = null
-  try {
-    u = $app.findFirstRecordByFilter('users', "email = '" + userEmail + "'")
-  } catch (_) {
-    u = null
-  }
-  if (!u) {
-    u = new Record(usersCol)
-    u.set('email', userEmail)
-    u.set('name', 'Teste Lembrete')
-    u.set('password', 'TestePixLembrete123!')
-    u.set('passwordConfirm', 'TestePixLembrete123!')
-    u.set('verified', false)
-    u.set('role', 'student')
-    u.set('emailVisibility', true)
-    $app.save(u)
-  }
-  var pay = new Record($app.findCollectionByNameOrId('payments'))
-  pay.set('user', u.id)
-  pay.set('amount', 149)
-  pay.set('status', 'pending')
-  pay.set('installments', 1)
-  pay.set('product_type', 'subscription')
-  pay.set('plan_id', '5hsz1fa0oc4xg9c')
-  pay.set('billing_cycle', 'yearly')
-  pay.set('payment_message', 'TESTE_PIX_REMINDER')
-  $app.save(pay)
-  return e.json(200, { user: u.id, payment: pay.id })
-})
-
-routerAdd('GET', '/backend/v1/pix-reminder/test-cleanup', function (e) {
-  var userEmail = 'teste+temp@educacaosst.com.br'
-  var u = null
-  try {
-    u = $app.findFirstRecordByFilter('users', "email = '" + userEmail + "'")
-  } catch (_) {
-    u = null
-  }
-  var apagados = 0
-  if (u) {
-    var grupos = [
-      ['payments', "user = '" + u.id + "'"],
-      ['email_logs', "user = '" + u.id + "'"],
-      ['subscriptions', "user = '" + u.id + "'"],
-    ]
-    for (var g = 0; g < grupos.length; g++) {
-      var recs = $app.findRecordsByFilter(grupos[g][0], grupos[g][1], '-created', 200, 0)
-      for (var r = 0; r < recs.length; r++) {
-        try {
-          $app.delete(recs[r])
-          apagados++
-        } catch (dErr) {
-          console.error('[pix-sonda] falha ao apagar ' + grupos[g][0] + ': ' + dErr.message)
-        }
-      }
-    }
-    $app.delete(u)
-    apagados++
-  }
-  return e.json(200, { apagados: apagados })
 })

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T12:05:18.548Z",
+  "generatedAt": "2026-12-20T14:36:43.051Z",
   "collections": [
     {
       "name": "users",
@@ -1364,6 +1364,12 @@
         {
           "name": "client_user_agent",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pix_reminder_sent_at",
+          "type": "date",
           "required": false,
           "system": false
         }
@@ -2832,7 +2838,8 @@
             "antifraud_alert",
             "mentoria_confirmacao",
             "mentoria_lembrete24h",
-            "mentoria_lembrete1h"
+            "mentoria_lembrete1h",
+            "pix_reminder"
           ]
         },
         {

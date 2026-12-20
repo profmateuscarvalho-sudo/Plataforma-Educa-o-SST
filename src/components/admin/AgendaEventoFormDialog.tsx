@@ -176,7 +176,7 @@ export function AgendaEventoFormDialog({
   }
 
   const imageURL = evento?.image
-    ? pb.files.getURL(evento as any, evento.image, { thumb: '200x200' })
+    ? pb.files.getUrl(evento as any, evento.image, { thumb: '200x200' })
     : ''
 
   return (

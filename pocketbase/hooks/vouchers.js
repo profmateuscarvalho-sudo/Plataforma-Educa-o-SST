@@ -44,7 +44,7 @@ onRecordCreateRequest((e) => {
   if (!code) return e.badRequestError('O código do voucher é obrigatório.')
   rec.set('code', code)
   try {
-    var dup = $app.findFirstRecordByFilter('vouchers', "code = '" + code.replace(/'/g, "''") + "'")
+    var dup = $app.findFirstRecordByFilter('vouchers', 'code = {:code}', { code: code })
     if (dup && dup.id !== rec.id) {
       return e.badRequestError('Já existe um voucher com este código.')
     }
@@ -68,10 +68,7 @@ onRecordUpdateRequest((e) => {
   if (!codeUp) return e.badRequestError('O código do voucher é obrigatório.')
   rec.set('code', codeUp)
   try {
-    var dupUp = $app.findFirstRecordByFilter(
-      'vouchers',
-      "code = '" + codeUp.replace(/'/g, "''") + "'",
-    )
+    var dupUp = $app.findFirstRecordByFilter('vouchers', 'code = {:code}', { code: codeUp })
     if (dupUp && dupUp.id !== rec.id) {
       return e.badRequestError('Já existe um voucher com este código.')
     }
@@ -128,16 +125,16 @@ routerAdd(
     if (!code) {
       return e.badRequestError('Informe o código do voucher.')
     }
-    // Sanitiza aspas para não quebrar o filtro do PocketBase.
-    var codeSafe = code.replace(/["\\]/g, '')
+    // Formato: só letras, números, hífen e underline, até 30 caracteres
+    // (mesma regex dos cupons) — nada fora do padrão chega ao banco.
+    if (!/^[A-Za-z0-9_-]{1,30}$/.test(code)) {
+      return e.json(404, { ok: false, error: 'Código inválido' })
+    }
 
-    // 1) voucher existe
+    // 1) voucher existe (filtro parametrizado, padrão dos cupons)
     var voucher = null
     try {
-      voucher = $app.findFirstRecordByFilter(
-        'vouchers',
-        "code = '" + codeSafe.replace(/'/g, "''") + "'",
-      )
+      voucher = $app.findFirstRecordByFilter('vouchers', 'code = {:code}', { code: code })
     } catch (_) {
       voucher = null
     }
@@ -165,11 +162,12 @@ routerAdd(
     }
 
     // 4) usuário ainda não resgatou este voucher (uma vez por usuário, mesmo
-    //    que o voucher ainda tenha usos sobrando)
+    //    que o voucher ainda tenha usos sobrando) — filtro parametrizado.
     try {
       $app.findFirstRecordByFilter(
         'voucher_redemptions',
-        "voucher = '" + voucher.id + "' && user = '" + userId + "'",
+        'voucher = {:voucher} && user = {:user}',
+        { voucher: voucher.id, user: userId },
       )
       return e.json(400, { ok: false, error: 'Você já usou este voucher' })
     } catch (_) {
@@ -187,10 +185,11 @@ routerAdd(
       for (;;) {
         var pg = $app.findRecordsByFilter(
           'voucher_redemptions',
-          "voucher = '" + voucher.id + "'",
+          'voucher = {:voucher}',
           '-created',
           500,
           usos,
+          { voucher: voucher.id },
         )
         usos += pg.length
         if (pg.length < 500) break
@@ -296,10 +295,11 @@ routerAdd(
           for (;;) {
             var pg = $app.findRecordsByFilter(
               'voucher_redemptions',
-              "voucher = '" + v.id + "'",
+              'voucher = {:voucher}',
               '-created',
               500,
               usos,
+              { voucher: v.id },
             )
             for (var j = 0; j < pg.length; j++) {
               var rUser = ''

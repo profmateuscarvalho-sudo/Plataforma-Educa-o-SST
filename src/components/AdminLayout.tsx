@@ -27,6 +27,7 @@ import {
   Award,
   PenLine,
   CalendarDays,
+  TicketPercent,
 } from 'lucide-react'
 
 type MenuItem = {
@@ -69,6 +70,7 @@ const sections: MenuSection[] = [
       { label: 'Alunos', icon: GraduationCap, path: '/admin/alunos' },
       { label: 'Planos de Assinatura', icon: BadgeCent, path: '/admin/planos' },
       { label: 'Vendas', icon: BookOpen, path: '/admin/vendas' },
+      { label: 'Cupons e Vouchers', icon: TicketPercent, path: '/admin/cupons' },
       { label: 'Leads', icon: Users, path: '/admin/leads' },
     ],
   },

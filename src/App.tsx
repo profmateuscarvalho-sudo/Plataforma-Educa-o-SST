@@ -55,6 +55,7 @@ import AdminCourses from './pages/admin/Courses'
 import AdminCourseBuilder from './pages/admin/CourseBuilder'
 import AdminMagazines from './pages/admin/Magazines'
 import AdminVendas from './pages/admin/Vendas'
+import AdminCupons from './pages/admin/Cupons'
 import AdminLives from './pages/admin/Lives'
 import StudentLive from './pages/student/Live'
 import StudentLiveSessions from './pages/student/LiveSessions'
@@ -200,6 +201,7 @@ const App = () => (
               <Route path="/admin/dia-tst" element={<AdminDiaTst />} />
               <Route path="/admin/leads/import" element={<AdminLeadImport />} />
               <Route path="/admin/vendas" element={<AdminVendas />} />
+              <Route path="/admin/cupons" element={<AdminCupons />} />
               <Route path="/admin/pagamentos" element={<Navigate to="/admin/vendas" replace />} />
               <Route path="/admin/lives" element={<AdminLives />} />
               <Route path="/admin/planos" element={<AdminSubscriptionPlans />} />

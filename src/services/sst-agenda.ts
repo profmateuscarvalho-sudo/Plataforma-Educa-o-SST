@@ -141,6 +141,40 @@ export function cabecalhoMes(iso: string): string {
   return `${MESES[m]} de ${y}`
 }
 
+/**
+ * Rótulo do bloco de data do cartão: dia grande + mês abreviado ("28" + "Abr");
+ * evento de VÁRIOS dias no mesmo mês mostra o intervalo ("1" + "–30" ou "1–30");
+ * atravessando meses mostra mês–mês ("MAR–NOV") em vez do dia.
+ */
+export function rotuloBlocoData(e: EventoAgenda): {
+  dia: string
+  mes: string
+  variosDias: boolean
+  atravesaMes: boolean
+} {
+  const inicio = parteData(e.start_date)
+  const [ay, am, ad] = deISO(inicio)
+  const fim = e.end_date ? parteData(e.end_date) : ''
+  if (!fim || fim === inicio) {
+    return { dia: String(ad), mes: MESES_ABREV[am], variosDias: false, atravesaMes: false }
+  }
+  const [by, bm, bd] = deISO(fim)
+  if (ay === by && am === bm) {
+    return {
+      dia: `${ad}–${bd}`,
+      mes: MESES_ABREV[am],
+      variosDias: true,
+      atravesaMes: false,
+    }
+  }
+  return {
+    dia: '',
+    mes: `${MESES_ABREV[am]}–${MESES_ABREV[bm]}`,
+    variosDias: true,
+    atravesaMes: true,
+  }
+}
+
 /** Dia grande + mês abreviado ("28" + "Abr"). */
 export function diaMesAbreviado(iso: string): { dia: string; mes: string } {
   const [, m, d] = deISO(parteData(iso))

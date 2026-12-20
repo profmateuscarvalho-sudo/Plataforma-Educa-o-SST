@@ -5,9 +5,9 @@
 import { CalendarDays, ExternalLink } from 'lucide-react'
 import {
   baixarIcs,
-  diaMesAbreviado,
   linkGoogleAgenda,
   localEvento,
+  rotuloBlocoData,
   rotuloDias,
   type EventoAgenda,
 } from '@/services/sst-agenda'
@@ -30,7 +30,8 @@ export function BlocoData({
   compacto?: boolean
 }) {
   const cor = corDoTipo(evento.type)
-  const { dia, mes } = diaMesAbreviado(evento.start_date)
+  const { dia, mes, variosDias, atravesaMes } = rotuloBlocoData(evento)
+  const mostraMes = atravesaMes // atravessa meses: "MAR–NOV" no lugar do dia
   return (
     <div
       className={
@@ -42,14 +43,17 @@ export function BlocoData({
     >
       <span
         className={
-          compacto
+          (compacto
             ? 'text-[15px] font-extrabold leading-none'
-            : 'text-[20px] font-extrabold leading-none'
+            : 'text-[20px] font-extrabold leading-none') +
+          (variosDias && !mostraMes ? ' tracking-tight' : '')
         }
       >
-        {dia}
+        {mostraMes ? mes : dia}
       </span>
-      <span className="mt-0.5 text-[9.5px] font-bold uppercase tracking-wide">{mes}</span>
+      {!mostraMes && (
+        <span className="mt-0.5 text-[9.5px] font-bold uppercase tracking-wide">{mes}</span>
+      )}
     </div>
   )
 }

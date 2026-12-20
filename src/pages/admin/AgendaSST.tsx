@@ -83,11 +83,14 @@ function mapRecord(r: any): AgendaEvento {
   }
 }
 
+// DATA PURA: mostra a parte AAAA-MM-DD gravada, sem converter fuso
+// (new Date('2027-11-27') cai no dia 26 em horário de Brasília).
 function fmtData(iso: string) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) return iso.slice(0, 10)
-  return d.toLocaleDateString('pt-BR')
+  const pura = (iso || '').slice(0, 10)
+  if (!pura) return ''
+  const [y, m, d] = pura.split('-').map(Number)
+  if (!y || !m || !d) return iso.slice(0, 10)
+  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`
 }
 
 export default function AdminAgendaSST() {

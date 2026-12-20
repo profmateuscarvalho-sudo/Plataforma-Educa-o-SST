@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader2, Send, CalendarDays, MapPin, Globe, RefreshCw } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
-import { AGENDA_TIPOS } from '@/services/sst-agenda'
+import { AGENDA_TIPOS, hojeISO, parteData } from '@/services/sst-agenda'
 import { useAuth } from '@/hooks/use-auth'
 import { BackToHub } from '@/components/student/BackToHub'
 
@@ -71,11 +71,14 @@ const SELA_STATUS: Record<MinhaSugestao['status'], { rotulo: string; classe: str
   },
 }
 
+// DATA PURA: mostra a parte AAAA-MM-DD gravada, sem converter fuso
+// (new Date('2027-10-10') cai no dia 9 em horário de Brasília).
 function fmtData(iso: string) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) return iso.slice(0, 10)
-  return d.toLocaleDateString('pt-BR')
+  const pura = parteData(iso)
+  if (!pura) return ''
+  const [y, m, d] = pura.split('-').map(Number)
+  if (!y || !m || !d) return pura
+  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`
 }
 
 export default function SugerirEvento() {
@@ -86,7 +89,7 @@ export default function SugerirEvento() {
   const [ok, setOk] = useState(false)
   const [minhas, setMinhas] = useState<MinhaSugestao[]>([])
 
-  const hoje = useMemo(() => new Date().toISOString().slice(0, 10), [])
+  const hoje = useMemo(() => hojeISO(), [])
 
   async function carregarMinhas() {
     if (!user) return

@@ -12,6 +12,7 @@ import {
   AGENDA_MODALIDADES,
   AGENDA_TIPOS,
   agruparPorMes,
+  chaveMes,
   type EventoAgenda,
 } from '@/services/sst-agenda'
 import { listarEventosPassados, listarProximosEventos } from '@/services/sst-agenda'
@@ -136,8 +137,7 @@ export default function AgendaSST() {
   const opcoesMes = useMemo(() => {
     const chaves = new Set<string>()
     for (const e of proximos) {
-      const d = new Date(e.start_date)
-      chaves.add(`${d.getFullYear()}-${d.getMonth()}`)
+      chaves.add(chaveMes(e.start_date))
     }
     return [...chaves]
       .sort((a, b) => {
@@ -161,8 +161,7 @@ export default function AgendaSST() {
   const filtrados = useMemo(() => {
     return base.filter((e) => {
       if (filtros.mes) {
-        const d = new Date(e.start_date)
-        if (`${d.getFullYear()}-${d.getMonth()}` !== filtros.mes) return false
+        if (chaveMes(e.start_date) !== filtros.mes) return false
       }
       if (filtros.tipo && e.type !== filtros.tipo) return false
       if (filtros.modalidade && e.mode !== filtros.modalidade) return false

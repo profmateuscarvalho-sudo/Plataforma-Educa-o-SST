@@ -89,12 +89,15 @@ export function effectiveTier(
 
 // Cursos: is_free liberado para todos; compra avulsa (payments paid + course_id)
 // libera o item; demais cursos exigem Prata (Ouro inclui, é físico igual no digital).
+// PASSO 1A: curso "Em breve" (coming_soon=true) não abre para aluno em nenhum
+// nível — só aparece no catálogo (o SERVIDOR também bloqueia no access_guard.js).
 export function canAccessCourse(
   tier: AccessTier,
-  course: { id?: string; is_free?: boolean } | null | undefined,
+  course: { id?: string; is_free?: boolean; coming_soon?: boolean } | null | undefined,
   purchasedCourseIds: string[] = [],
 ): boolean {
   if (!course) return false
+  if (course.coming_soon === true) return false
   if (course.is_free) return true
   if (course.id && purchasedCourseIds.includes(course.id)) return true
   return tierAllows(tier, 'prata')

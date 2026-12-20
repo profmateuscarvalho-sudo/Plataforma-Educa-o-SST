@@ -3,8 +3,13 @@ import { Course } from '@/types'
 
 // Lista completa — usada pelas telas do aluno (base pequena). NÃO usar em
 // telas admin para contagem; para isso há getCoursesPaged.
+// PASSO 1A: expand 'instructors' para as telas lerem nome/foto do instrutor
+// (leitura pública de instructors, migração 0206).
 export const getCourses = async (): Promise<Course[]> => {
-  return await pb.collection('courses').getFullList<Course>({ sort: '-created' })
+  return await pb.collection('courses').getFullList<Course>({
+    sort: '-created',
+    expand: 'instructors',
+  })
 }
 
 // Versão paginada no servidor para telas admin / contagens.

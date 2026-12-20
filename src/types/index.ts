@@ -49,6 +49,13 @@ export interface Course extends RecordModel {
   price: number
   thumbnail: string
   is_free?: boolean
+  /** PASSO 1A: instrutores do curso (relation múltipla -> instructors) */
+  instructors?: string[]
+  /** PASSO 1A: curso "Em breve" — só no catálogo, sem acesso */
+  coming_soon?: boolean
+  /** PASSO 1A: rótulo curto de lançamento, ex.: "Março de 2027" */
+  launch_label?: string
+  expand?: { instructors?: Instructor[] }
 }
 
 export interface Module extends RecordModel {

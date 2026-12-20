@@ -100,6 +100,17 @@ describe('matriz de acesso por perfil', () => {
     expect(canAccessDocumentary('ouro', { is_free: false })).toBe(true)
   })
 
+  it('PASSO 1A: curso "Em breve" não abre em NENHUM nível de aluno', () => {
+    expect(canAccessCourse('free', { id: 'c10', coming_soon: true })).toBe(false)
+    expect(canAccessCourse('prata', { id: 'c10', coming_soon: true })).toBe(false)
+    expect(canAccessCourse('ouro', { id: 'c10', coming_soon: true })).toBe(false)
+    // nem gratuito, nem comprado avulso
+    expect(canAccessCourse('free', { id: 'c10', coming_soon: true, is_free: true })).toBe(false)
+    expect(canAccessCourse('ouro', { id: 'c10', coming_soon: true }, ['c10'])).toBe(false)
+    // sem o campo (cursos antigos) segue abrindo normalmente
+    expect(canAccessCourse('ouro', { id: 'c2', is_free: false })).toBe(true)
+  })
+
   it('Free não acessa revista, live nem documentário pago', () => {
     expect(canAccessMagazine('free')).toBe(false)
     expect(canAccessLive('free')).toBe(false)

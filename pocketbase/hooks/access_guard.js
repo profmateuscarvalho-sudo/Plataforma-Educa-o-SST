@@ -18,6 +18,8 @@
 //   2. Admin vê tudo (role OU superuser).
 //   3. Prata/Ouro com contrato vigente (ou assinatura active Prata/Ouro) lê.
 //   4. magazines: quem pagou ESTA edição também lê; doc_projects: is_free lê.
+//   5. courses/lessons/modules/materials de curso coming_soon=true: nenhum
+//      nível de aluno abre (o curso só aparece no catálogo) — admin vê tudo.
 //
 // IMPORTANTE (limitação da JSVM desta plataforma): callbacks executam em pool
 // separado — todo helper é declarado DENTRO do corpo do callback. O estado em
@@ -93,10 +95,26 @@ onRecordEnrich((e) => {
         try {
           isFree = c.getBool('is_free')
         } catch (_) {}
-        if (cId) map[cId] = isFree
+        var comingSoon = false
+        try {
+          comingSoon = c.getBool('coming_soon')
+        } catch (_) {}
+        if (cId) map[cId] = { isFree: isFree, comingSoon: comingSoon }
       }
     } catch (_) {}
     return map
+  }
+
+  // Curso "Em breve" (coming_soon=true) não abre para aluno: bloqueia aula,
+  // módulo e material com a mesma mecânica de "sem acesso" (hide) do guard.
+  function cursoEmBreve(courseId, ctx) {
+    if (!courseId) return false
+    try {
+      var cm = getWithLoad('access_guard:courses_map', 5 * 60 * 1000, loadCoursesMap)
+      var info = cm[courseId]
+      if (info && info.comingSoon === true) return true
+    } catch (_) {}
+    return false
   }
 
   // Contexto completo do usuário: tier (das assinaturas) + ids de cursos e
@@ -255,11 +273,13 @@ onRecordEnrich((e) => {
     } catch (_) {}
   }
   function liberarCurso(courseId, ctx) {
+    // "Em breve" nunca libera, nem is_free nem compra (PASSO 1A).
+    if (cursoEmBreve(courseId, ctx)) return false
     // courses.is_free -> compra 'paid' -> não liberado (mesma ordem de antes)
     var isFree = false
     try {
       var cm = getWithLoad('access_guard:courses_map', 5 * 60 * 1000, loadCoursesMap)
-      if (courseId && cm[courseId] !== undefined) isFree = cm[courseId] === true
+      if (courseId && cm[courseId] !== undefined && cm[courseId]) isFree = true
     } catch (_) {}
     if (isFree) return true
     if (!courseId) return false
@@ -267,7 +287,6 @@ onRecordEnrich((e) => {
   }
   function aplicaProtecao(r, c, nv, ctx) {
     if (c === 'lessons' || c === 'modules' || c === 'materials') {
-      if (nv >= 2) return
       var courseId = ''
       try {
         if (c === 'modules') {
@@ -299,6 +318,16 @@ onRecordEnrich((e) => {
           esconde(r, 'file')
         }
         // modules: sem campos de mídia no schema atual — nada a esconder
+      }
+      // PASSO 1A: curso "Em breve" não abre para aluno — aula vira indisponível
+      // (mesma mecânica de "sem acesso" do guard: esconde a mídia) também no
+      // nível Prata/Ouro, que antes saía cedo no `if (nv >= 2) return`.
+      if (cursoEmBreve(courseId, ctx)) {
+        if (c === 'lessons') {
+          esconde(r, 'panda_video_id')
+        } else if (c === 'materials') {
+          esconde(r, 'file')
+        }
       }
       return
     }

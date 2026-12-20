@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { AgendaEvento } from '@/pages/admin/AgendaSST'
+import pb from '@/lib/pocketbase/client'
 
 const TIPOS = [
   'Congresso',

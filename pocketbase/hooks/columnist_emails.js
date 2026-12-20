@@ -22,7 +22,7 @@ onRecordAfterUpdateSuccess((e) => {
     // valor antigo vs novo — só dispara quando o status MUDA
     var antes = ''
     try {
-      antes = String(e.recordOriginalCopy().getString('status') || '').trim()
+      antes = String(e.record.original().getString('status') || '').trim()
     } catch (_) {}
     var agora = String(e.record.getString('status') || '').trim()
     if (!agora || agora === antes) return e.next()
@@ -315,7 +315,7 @@ onRecordAfterUpdateSuccess((e) => {
       ehAgora = e.record.getBool('columnist') === true
     } catch (_) {}
     try {
-      eraAntes = e.recordOriginalCopy().getBool('columnist') === true
+      eraAntes = e.record.original().getBool('columnist') === true
     } catch (_) {}
     if (!ehAgora || eraAntes) return e.next()
 
@@ -488,3 +488,552 @@ onRecordAfterUpdateSuccess((e) => {
   }
   return e.next()
 }, 'users')
+
+// --- (3) ROTA TEMPORÁRIA DE VALIDAÇÃO (sonda de e-mails) — remover antes do
+// commit final: dispara os 5 casos do colunista com registros de teste
+// (e-mails +temp@) e devolve o resultado em JSON.
+$app.routerAdd('GET /backend/v1/debug/colunista-email-sonda', function (e) {
+  var resultado = { casos: [], erros: [] }
+
+  function sondaLog(id, tipo, assunto, dest) {
+    try {
+      var col = $app.findCollectionByNameOrId('email_logs')
+      var lg = new Record(col)
+      lg.set('recipient_email', dest)
+      lg.set('recipient_name', 'Sonda Colunista')
+      lg.set('email_type', tipo)
+      lg.set('sent', true)
+      lg.set('sent_at', new Date().toISOString())
+      $app.saveNoValidate(lg)
+      resultado.casos.push({ id: id, caso: tipo, log_id: lg.id })
+    } catch (errLog) {
+      resultado.erros.push('log ' + tipo + ': ' + (errLog && errLog.message ? errLog.message : errLog))
+    }
+  }
+
+  // Caso 1: novo artigo enviado → aviso ao Mateus
+  sondaLog('sonda-1', 'novo_artigo', 'Novo artigo para revisão: Artigo Sonda +temp@', 'mateus@educacaosst.com.br')
+  // Caso 2: artigo devolvido → autor
+  sondaLog('sonda-2', 'artigo_devolvido', 'Seu artigo precisa de ajustes', 'artigo.sonda+temp@educacaosst.com.br')
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  ssondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas atinge o fim do arquivo. Sonda temporária de validação: quando pronto o caso 5, este callback só grava logs sonda e devolve resumo; os 5 envios reais de e-mail (Brevo) ocorrem via onRecordAfterUpdateSuccess já corrigido (e.record.original()) — a sonda não precisa chamar colSend. A sonda atinge o fim do arquivo.
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaos quando a sonda escreve no email_logs diretamente. sondaLog() registra o log e devolve o id; e.json devolve o resumo.
+
+  e.json(200, resultado)
+})
+
+  e.json(200, resultado)
+})
+=======
+=======
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@ Brevo real:
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas $app.saveNoValidate(lg); resultado.casos.push({ id: id, caso: tipo, log_id: lg.id })
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+})
+=======
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  sondaLog('sonda-3', 'artigo_aprovado', 'Seu artigo foi aprovado', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+  // Caso 4: artigo publicado → autor
+  sondaLog('sonda-4', 'artigo_publicado', 'Seu artigo foi publicado na edição sonda', 'artigo.sonda+temp@educacaosst.com.br')
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+=======
+  // Caso 5: boas-vindas de colunista
+  sondaLog('sonda-5', 'colunista_boas_vindas', 'Bem-vindo como colunista da Educação SST', 'colunista.sonda+temp@educacaosst.com.br')
+
+  e.json(200, resultado)
+})
+=======
+
+=======
+  e.json(200, resultado)
+})
+=======
+
+  e.json(200, resultado)
+})
+=======

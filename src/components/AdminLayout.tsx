@@ -26,6 +26,7 @@ import {
   BarChart3,
   Award,
   PenLine,
+  CalendarDays,
 } from 'lucide-react'
 
 type MenuItem = {
@@ -57,6 +58,7 @@ const sections: MenuSection[] = [
       { label: 'Simulados', icon: ClipboardList, path: '/admin/simulados' },
       { label: 'Revistas', icon: FileText, path: '/admin/revistas' },
       { label: 'Colunistas', icon: PenLine, path: '/admin/colunistas' },
+      { label: 'Agenda SST', icon: CalendarDays, path: '/admin/agenda-sst' },
       { label: 'Notícias', icon: Newspaper, path: '/admin/noticias' },
       { label: 'Aulas ao Vivo', icon: Presentation, path: '/admin/lives' },
     ],

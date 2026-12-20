@@ -3,10 +3,11 @@
 // publicados da sst_agenda (listRule pública) AGRUPADOS POR MÊS, com filtros
 // em pílulas/selects (mês, tipo, modalidade, UF, "Só gratuitos"), link
 // discreto para os eventos passados e botão "Sugerir um evento".
+// Visual: faixa de topo em degradê verde (tema do Hub), barra de filtros branca
+// sobreposta e grade de cartões compactos (2 colunas no desktop, 1 no celular).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, Loader2 } from 'lucide-react'
-import { PageHeader } from '@/components/PageHeader'
 import { EventoCard } from '@/components/agenda/EventoCard'
 import {
   AGENDA_MODALIDADES,
@@ -42,7 +43,7 @@ function SelectFiltro({
 }) {
   const id = `filtro-${label.toLowerCase().replace(/\s+/g, '-')}`
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
@@ -50,7 +51,7 @@ function SelectFiltro({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full appearance-none rounded-full border border-[#E6E0D2] bg-white pl-4 pr-8 text-[13px] font-semibold text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+        className="h-8 w-full appearance-none rounded-full border border-[#E6E0D2] bg-white pl-3.5 pr-7 text-[12.5px] font-semibold text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
       >
         {opcoes.map((o) => (
           <option key={o.value} value={o.value}>
@@ -59,7 +60,7 @@ function SelectFiltro({
         ))}
       </select>
       <ChevronDown
-        className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8375]"
+        className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A8375]"
         aria-hidden="true"
       />
     </div>
@@ -84,7 +85,7 @@ function Pilula({
       onClick={onClick}
       aria-pressed={ariaPressed}
       className={
-        'inline-flex h-9 items-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18] ' +
+        'inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[12.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18] ' +
         (ativo
           ? 'bg-[#1C1B18] text-[#FAF8F3]'
           : 'border border-[#E6E0D2] bg-white text-[#1C1B18] hover:bg-[#F4F1E8]')
@@ -92,6 +93,18 @@ function Pilula({
     >
       {children}
     </button>
+  )
+}
+
+/** Cabeçalho pequeno do mês: "ABRIL 2027" com uma linha fina ao lado. */
+function CabecalhoMes({ texto }: { texto: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-3" role="presentation">
+      <span className="shrink-0 text-[12px] font-bold uppercase tracking-[0.12em] text-[#8A6A10]">
+        {texto.replace(' de ', ' ')}
+      </span>
+      <span className="h-px flex-1 bg-[#E6DCC4]" aria-hidden="true" />
+    </div>
   )
 }
 
@@ -177,15 +190,44 @@ export default function AgendaSST() {
 
   return (
     <div className="min-h-[calc(100dvh-80px)] bg-[#FAF8F3] pb-16">
-      <PageHeader
-        title="Agenda SST"
-        description="Congressos, feiras, cursos, lives e datas importantes da segurança e saúde no trabalho"
-      />
+      <div className="mx-auto max-w-5xl px-4 pt-8">
+        {/* Faixa de topo: degradê verde do tema do Hub + brilho amarelo à direita */}
+        <header
+          className="relative overflow-hidden rounded-[24px] px-6 py-8 text-white sm:px-10 sm:py-10"
+          style={{
+            background:
+              'radial-gradient(700px 460px at 92% 30%, rgba(253,190,45,0.38), transparent 60%), linear-gradient(120deg, #0E5A3C 0%, #17784F 48%, #3FA36F 100%)',
+            minHeight: 220,
+          }}
+        >
+          <div className="flex h-full flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <div className="min-w-0">
+              <span className="inline-flex items-center rounded-full bg-[#FBBF2D] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#1C1B18]">
+                Agenda SST
+              </span>
+              <h1 className="mt-3 font-serif text-[32px] font-bold leading-tight text-white sm:text-[40px]">
+                Eventos de SST
+              </h1>
+              <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-white/80">
+                Congressos, feiras, cursos, lives e datas importantes da segurança e saúde no
+                trabalho
+              </p>
+            </div>
+            <Link
+              to={linkSugerirComUtms}
+              className="inline-flex h-11 shrink-0 items-center self-start rounded-full bg-[#FDBE2D] px-6 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#e0a724] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:self-auto"
+            >
+              Sugerir um evento
+            </Link>
+          </div>
+        </header>
 
-      <div className="mx-auto max-w-5xl px-4">
-        {/* Filtros: mês, tipo, modalidade, UF e "Só gratuitos" */}
-        <section aria-label="Filtros da agenda" className="mb-8">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Filtros: barra branca arredondada sobreposta à faixa (-24px), uma linha */}
+        <section
+          aria-label="Filtros da agenda"
+          className="relative z-10 -mt-6 mb-8 rounded-[20px] border border-[#ECE6D8] bg-white p-3 shadow-[0_10px_30px_rgba(28,27,24,0.08)]"
+        >
+          <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
             <SelectFiltro
               label="Mês"
               value={filtros.mes}
@@ -230,23 +272,13 @@ export default function AgendaSST() {
               <button
                 type="button"
                 onClick={() => setFiltros(FILTROS_INICIAIS)}
-                className="text-[13px] font-semibold text-[#8A8375] underline hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
+                className="shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-[#8A8375] underline hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
               >
                 Limpar filtros
               </button>
             )}
           </div>
         </section>
-
-        {/* Ação principal: sugerir um evento (logado → plataforma; anônimo → login com redirect) */}
-        <div className="mb-8 flex justify-center">
-          <Link
-            to={linkSugerirComUtms}
-            className="inline-flex h-11 items-center rounded-full bg-[#FDBE2D] px-6 text-sm font-bold text-[#1C1B18] transition-colors hover:bg-[#e0a724] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1B18]"
-          >
-            Sugerir um evento
-          </Link>
-        </div>
 
         {carregando ? (
           <div className="flex items-center justify-center py-16 text-[#5F5A4F]" role="status">
@@ -264,13 +296,11 @@ export default function AgendaSST() {
               : 'Nenhum evento futuro encontrado com esses filtros.'}
           </p>
         ) : (
-          <div className="space-y-10">
+          <div className="space-y-8">
             {grupos.map((grupo) => (
               <section key={grupo.chave} aria-label={grupo.cabecalho}>
-                <h2 className="mb-4 font-serif text-[22px] font-bold text-[#1C1B18]">
-                  {grupo.cabecalho}
-                </h2>
-                <div className="space-y-4">
+                <CabecalhoMes texto={grupo.cabecalho} />
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                   {grupo.eventos.map((ev) => (
                     <EventoCard key={ev.id} evento={ev} />
                   ))}

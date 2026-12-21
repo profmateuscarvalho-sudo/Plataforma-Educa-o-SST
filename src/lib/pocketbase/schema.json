@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T02:22:13.503Z",
+  "generatedAt": "2026-12-21T02:44:51.997Z",
   "collections": [
     {
       "name": "users",
@@ -2851,7 +2851,9 @@
             "mentoria_confirmacao",
             "mentoria_lembrete24h",
             "mentoria_lembrete1h",
-            "pix_reminder"
+            "pix_reminder",
+            "submission_received",
+            "submission_status"
           ]
         },
         {
@@ -5364,6 +5366,217 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "magazine_submissions",
+      "type": "base",
+      "apiRules": {
+        "list": "user = @request.auth.id || @request.auth.role = 'admin'",
+        "view": "user = @request.auth.id || @request.auth.role = 'admin'",
+        "create": "@request.auth.id != '' && @request.body.user = @request.auth.id",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["artigo", "causo"]
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "theme",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "Trabalho em altura",
+            "Eletricidade",
+            "Máquinas e equipamentos",
+            "Trânsito e transporte",
+            "Espaço confinado",
+            "Produtos químicos",
+            "Construção civil",
+            "Liderança e comportamento",
+            "Treinamento e integração",
+            "Quase acidente",
+            "Saúde e ergonomia",
+            "Causo bem-humorado",
+            "Outros"
+          ]
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "audio",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "document",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_photo",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "images",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_display",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["nome_completo", "iniciais", "anonimo"]
+        },
+        {
+          "name": "author_role",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "author_city",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "terms_accepted",
+          "type": "bool",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "terms_accepted_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "recebido",
+            "em_analise",
+            "aprovado_reserva",
+            "selecionado",
+            "publicado",
+            "nao_selecionado"
+          ]
+        },
+        {
+          "name": "magazine",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "magazines"
+        },
+        {
+          "name": "published_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "submission_reviews",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.role = 'admin'",
+        "view": "@request.auth.role = 'admin'",
+        "create": "@request.auth.role = 'admin'",
+        "update": "@request.auth.role = 'admin'",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "submission",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "magazine_submissions"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "checklist",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "reviewer",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         },
         {
           "name": "created",

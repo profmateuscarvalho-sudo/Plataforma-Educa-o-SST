@@ -429,6 +429,19 @@ redefinição de senha, mentoria, curso avulso, revista avulsa e leads Dia do TS
 
 ---
 
+### 5.6 Enviar para a Revista (causos e artigos) — backend
+
+- **Migração:** `pocketbase/migrations/0213_magazine_submissions.js` (idempotente, sem índices).
+- **Coleção `magazine_submissions`:** `user` (relation users, obrigatório), `type` (`artigo` | `causo`), `title` (obrigatório, máx 120), `theme` (lista fixa de 13 temas, ex.: "Trabalho em altura", "Quase acidente", "Causo bem-humorado", "Outros"), `content` (texto até 50.000, opcional p/ artigo), `audio` (causo; mp3/m4a/ogg/opus/wav/aac; 25 MB), `document` (artigo; doc/docx/pdf; 10 MB), `author_photo` (artigo; jpg/png; 5 MB), `images` (artigo; até 5 jpg/png de 5 MB), `author_display` (causo: `nome_completo` | `iniciais` | `anonimo`), `author_role`, `author_city`, `terms_accepted` (bool, obrigatório), `terms_accepted_at`, `status` (`recebido` | `em_analise` | `aprovado_reserva` | `selecionado` | `publicado` | `nao_selecionado`), `magazine` (relation magazines, opcional), `published_at`.
+- **Coleção `submission_reviews`:** `submission` (relation, obrigatório, cascade), `notes` (texto interno), `checklist` (json), `reviewer` (relation users).
+- **Regras `magazine_submissions`:** create = usuário logado com `user = @request.auth.id`; list/view = próprio autor (`user = @request.auth.id`) ou `role = admin`; update/delete = só admin.
+- **Regras `submission_reviews`:** list/view/create/update/delete = só `role = admin` (notas nunca chegam ao autor).
+- **Hook `pocketbase/hooks/magazine_submissions_guard.js`:** (1) na criação força `status = recebido` e zera `published_at` e `magazine`; (2) ao subir o status para `aprovado_reserva`/`selecionado`/`publicado`, exige em `submission_reviews.checklist` os três itens `conteudo_revisado`, `autorizacao_uso` e `dados_autor_conferidos` marcados `true`, senão responde 400.
+- **Hook `pocketbase/hooks/magazine_submissions_emails.js`** (Brevo, remetente `assinante@`, auditado em `email_logs`): criação → `submission_received`; mudança de status para `selecionado` / `publicado` / `nao_selecionado` → `submission_status`. Nada em `em_analise`, `aprovado_reserva` ou `recebido`. Não reenvia quando o status é salvo com o mesmo valor (compara com `e.record.original()`).
+- Tipos novos em `email_logs.email_type`: `submission_received`, `submission_status`.
+
+---
+
 ## 6. ESTRUTURA DE CÓDIGO (referência rápida)
 
 | Caminho                           | Papel                                                                                   |

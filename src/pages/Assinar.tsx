@@ -9,6 +9,7 @@ import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
 import { SubscriptionCheckoutModal } from '@/components/SubscriptionCheckoutModal'
 import pb from '@/lib/pocketbase/client'
 import { trackMeta } from '@/lib/meta-pixel'
+import { salvarCupomGuardado } from '@/lib/cupom-checkout'
 import { calcularPrecosDePlano, formatBRL } from '@/lib/pricing'
 import type { SubscriptionPlan } from '@/types'
 import logoE from '@/assets/logo-e-13cee.png'
@@ -93,7 +94,7 @@ export default function Assinar() {
       return
     }
     // Cadastro: ao concluir com plano pago, o checkout do Prata abre direto.
-    const destino = `/assinar${utm ? `?${utm}` : ''}`
+    const destino = `/assinar?checkout=1${utm ? `&${utm}` : ''}`
     const params = new URLSearchParams(utm)
     params.set('planId', prata.id)
     params.set('redirect', destino)
@@ -107,33 +108,18 @@ export default function Assinar() {
     navigate(`/login?${params.toString()}`)
   }
 
-  // ?cupom=CÓDIGO na URL: guarda em sessionStorage (try/catch) para o cupom
-  // sobreviver ao cadastro/login — o SubscriptionCheckoutModal lê e aplica
-  // sozinho ao abrir. Limpa a URL para o código não ficar exposto nela.
+  // ?cupom=CÓDIGO na URL: guarda em localStorage (chave cupom_assinatura, 7 dias,
+  // try/catch) para o cupom sobreviver ao cadastro/login — o SubscriptionCheckoutModal
+  // lê e aplica sozinho ao abrir. Limpa a URL para o código não ficar exposto nela.
   const cupomUrl = searchParams.get('cupom')
   useEffect(() => {
     if (!cupomUrl) return
-    try {
-      sessionStorage.setItem('cupom_assinatura', cupomUrl.trim().toUpperCase())
-    } catch {
-      // sessionStorage indisponível (privacidade etc.) — sem cupom, sem erro
-    }
+    salvarCupomGuardado(cupomUrl)
     const proximo = new URLSearchParams(searchParams)
     proximo.delete('cupom')
     setSearchParams(proximo, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cupomUrl])
-
-  // Lê o cupom guardado só quando o checkout abre (e some ao fechar sem usar).
-  const [cupomSalvo, setCupomSalvo] = useState<string | null>(null)
-  useEffect(() => {
-    if (!checkoutOpen) return
-    try {
-      setCupomSalvo(sessionStorage.getItem('cupom_assinatura'))
-    } catch {
-      setCupomSalvo(null)
-    }
-  }, [checkoutOpen])
 
   const semPreco = !prata || !precos
   const parcela = precos ? formatBRL(precos.installment) : ''
@@ -253,7 +239,6 @@ export default function Assinar() {
         isOpen={checkoutOpen}
         setIsOpen={handleCheckoutOpenChange}
         plan={prata ?? null}
-        initialCouponCode={cupomSalvo}
       />
     </div>
   )

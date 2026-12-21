@@ -22,6 +22,7 @@ import { trackMeta } from '@/lib/meta-pixel'
 import { useRegisterError } from '@/hooks/use-register-error'
 import { BuyEditionSummary } from '@/components/magazine/BuyEditionSummary'
 import { withUtms } from '@/lib/utm'
+import { lerCupomGuardado } from '@/lib/cupom-checkout'
 
 const REGISTER_DRAFT_KEY = 'educacaosst_register_draft'
 
@@ -103,16 +104,9 @@ function RegisterFormContent() {
   )
   const [checkoutModalOpen, setCheckoutModalOpen] = useState(false)
   const [checkoutPlan, setCheckoutPlan] = useState<SubscriptionPlan | null>(null)
-  // Cupom guardado em /assinar?cupom=CÓDIGO (sessionStorage) — sobrevive ao
+  // Cupom guardado em /assinar?cupom=CÓDIGO (localStorage, 7 dias) — sobrevive ao
   // cadastro e já vem aplicado no checkout de assinatura que abre ao concluir.
-  const [cupomSalvo, setCupomSalvo] = useState<string | null>(null)
-  useEffect(() => {
-    try {
-      setCupomSalvo(sessionStorage.getItem('cupom_assinatura'))
-    } catch {
-      setCupomSalvo(null)
-    }
-  }, [])
+  const [cupomSalvo] = useState<string | null>(() => lerCupomGuardado())
 
   const [name, setName] = useState(draft.name || '')
   const [email, setEmail] = useState(draft.email || '')
@@ -264,13 +258,6 @@ function RegisterFormContent() {
           setCheckoutPlan(planoEscolhido)
           setCheckoutModalOpen(true)
         } else {
-          // Free ou sem preço: consome o cupom guardado para não vazar para
-          // um checkout futuro que não é dele.
-          try {
-            sessionStorage.removeItem('cupom_assinatura')
-          } catch {
-            // sessionStorage indisponível — segue sem cupom
-          }
           navigate(redirectTo || '/plataforma')
         }
       } else if (selectedPlanTier !== 'free' && chosenPlan) {
@@ -279,13 +266,7 @@ function RegisterFormContent() {
       } else if (effectivePlanId && selectedPlanTier !== 'free') {
         navigate(`/planos?planId=${effectivePlanId}&checkout=1`)
       } else {
-        // Fluxo Free: acesso imediato ao Dashboard (ou de volta à origem);
-        // cupom guardado de /assinar é consumido para não vazar adiante.
-        try {
-          sessionStorage.removeItem('cupom_assinatura')
-        } catch {
-          // sessionStorage indisponível — segue sem cupom
-        }
+        // Fluxo Free: acesso imediato ao Dashboard (ou de volta à origem).
         navigate(redirectTo || '/plataforma')
       }
     }

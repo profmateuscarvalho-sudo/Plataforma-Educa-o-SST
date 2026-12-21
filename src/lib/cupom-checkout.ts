@@ -17,6 +17,48 @@ export interface CupomValido {
   label: string
 }
 
+// Cupom guardado do link /assinar?cupom=CÓDIGO: sobrevive ao cadastro/login
+// (localStorage, validade de 7 dias). Sempre com try/catch.
+const CUPOM_STORAGE_KEY = 'cupom_assinatura'
+const CUPOM_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Guarda o código do cupom por 7 dias. */
+export function salvarCupomGuardado(code: string): void {
+  try {
+    const clean = code.trim().toUpperCase()
+    if (!clean) return
+    localStorage.setItem(CUPOM_STORAGE_KEY, JSON.stringify({ code: clean, savedAt: Date.now() }))
+  } catch {
+    // localStorage indisponível (privacidade etc.) — sem cupom guardado, sem erro
+  }
+}
+
+/** Lê o cupom guardado; expirado ou inválido vira null (e é apagado). */
+export function lerCupomGuardado(): string | null {
+  try {
+    const raw = localStorage.getItem(CUPOM_STORAGE_KEY)
+    if (!raw) return null
+    const dado = JSON.parse(raw) as { code?: unknown; savedAt?: unknown }
+    const expirou = typeof dado?.savedAt !== 'number' || Date.now() - dado.savedAt > CUPOM_TTL_MS
+    if (expirou || typeof dado.code !== 'string' || !dado.code.trim()) {
+      localStorage.removeItem(CUPOM_STORAGE_KEY)
+      return null
+    }
+    return dado.code
+  } catch {
+    return null
+  }
+}
+
+/** Apaga o cupom guardado (pagamento concluído ou "remover" no checkout). */
+export function limparCupomGuardado(): void {
+  try {
+    localStorage.removeItem(CUPOM_STORAGE_KEY)
+  } catch {
+    // localStorage indisponível — nada a apagar
+  }
+}
+
 /** Erro das rotas de cupom/cobrança: {ok:false,error} no corpo (e.json()) —
  *  extrair de err.response.error || err.data.error, nunca de err.message. */
 export function extrairErroCupom(err: unknown): string {

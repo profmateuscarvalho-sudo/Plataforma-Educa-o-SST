@@ -40,7 +40,13 @@ import { detectCardBrand } from '@/lib/card-brand'
 import { formatCpf, sanitizeCpf, validateCpf } from '@/lib/cpf'
 import { trackMeta } from '@/lib/meta-pixel'
 import { CupomField } from '@/components/CupomField'
-import { validarCupom, aplicarCupomNoTotal, type CupomValido } from '@/lib/cupom-checkout'
+import {
+  validarCupom,
+  aplicarCupomNoTotal,
+  lerCupomGuardado,
+  limparCupomGuardado,
+  type CupomValido,
+} from '@/lib/cupom-checkout'
 
 export function SubscriptionCheckoutModal({
   isOpen,
@@ -84,12 +90,15 @@ export function SubscriptionCheckoutModal({
     }
   }, [isOpen, plan])
 
-  // /assinar?cupom=CÓDIGO: aplica o cupom automaticamente ao abrir o checkout
-  // (validação sempre via rota — o front nunca calcula o valor final)
+  // Cupom da URL (/assinar?cupom=) tem prioridade; sem ele, usa o cupom
+  // guardado em localStorage (7 dias). Validação sempre via rota — o front
+  // nunca calcula o valor final.
   useEffect(() => {
-    if (!isOpen || !plan || cupom || cupomAutoAplicado || !initialCouponCode) return
+    if (!isOpen || !plan || cupom || cupomAutoAplicado) return
+    const codigo = initialCouponCode?.trim() || lerCupomGuardado()
+    if (!codigo) return
     setCupomAutoAplicado(true)
-    validarCupom(initialCouponCode.trim().toUpperCase(), 'subscription')
+    validarCupom(codigo.trim().toUpperCase(), 'subscription')
       .then((res) => setCupom(res))
       .catch(() => {
         // código inválido: simplesmente não aplica — o usuário pode digitar outro
@@ -121,6 +130,7 @@ export function SubscriptionCheckoutModal({
             },
             paymentRecord.id,
           )
+          limparCupomGuardado()
           setIsSuccess(true)
           toast({
             title: 'Pagamento Pix confirmado!',
@@ -331,6 +341,7 @@ export function SubscriptionCheckoutModal({
             },
             response.payment_id,
           )
+          limparCupomGuardado()
           setIsSuccess(true)
           toast({ title: 'Assinatura ativada com sucesso!' })
           await refreshUser()
@@ -431,7 +442,10 @@ export function SubscriptionCheckoutModal({
               productType="subscription"
               cupom={cupom}
               onAplicar={setCupom}
-              onRemover={() => setCupom(null)}
+              onRemover={() => {
+                limparCupomGuardado()
+                setCupom(null)
+              }}
             />
 
             {pixData ? (

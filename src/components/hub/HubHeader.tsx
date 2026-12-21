@@ -4,7 +4,7 @@
 // topo — sem fundo/borda próprios; as cores vêm do objeto de tema.
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { LogOut, Search, User } from 'lucide-react'
+import { LogOut, Search, Ticket, User } from 'lucide-react'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -129,6 +129,9 @@ export function HubHeader({
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={() => navigate('/plataforma/perfil')}>
                 <User className="mr-2 h-4 w-4" /> Meu Perfil
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate('/resgatar')}>
+                <Ticket className="mr-2 h-4 w-4" /> Resgatar código
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onSignOut}>

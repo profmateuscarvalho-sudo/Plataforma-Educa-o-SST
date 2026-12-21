@@ -71,7 +71,14 @@ export default function Login() {
         const qs = params.toString()
         navigate(`/plataforma/revista/${buyEditionId}?checkout=1${qs ? `&${qs}` : ''}`)
       } else if (redirectTo) {
-        navigate(redirectTo)
+        // Volta ao /assinar sempre com ?checkout=1 (o checkout do Prata abre sozinho).
+        navigate(
+          redirectTo.startsWith('/assinar') && !/[?&]checkout=1/.test(redirectTo)
+            ? redirectTo.replace(/^\/assinar\??/, (m) =>
+                m.endsWith('?') ? '/assinar?checkout=1&' : '/assinar?checkout=1',
+              )
+            : redirectTo,
+        )
       } else {
         const record = pb.authStore.record as { role?: string } | null
         if (record?.role === 'admin') {

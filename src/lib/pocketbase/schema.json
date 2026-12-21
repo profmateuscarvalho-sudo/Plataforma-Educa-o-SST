@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T03:49:06.980Z",
+  "generatedAt": "2026-12-21T14:26:06.442Z",
   "collections": [
     {
       "name": "users",
@@ -133,6 +133,24 @@
           "required": false,
           "system": false,
           "collectionRef": "partner_companies"
+        },
+        {
+          "name": "columnist",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "column_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "columnist_terms_accepted_at",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

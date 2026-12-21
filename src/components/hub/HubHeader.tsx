@@ -16,12 +16,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import logoE from '@/assets/logo-e-13cee.png'
 import { HubThemePicker } from '@/components/hub/HubThemePicker'
+import type { EmpresaVinculo } from '@/hooks/use-empresa-vinculo'
 import type { HubTheme, HubThemeId } from '@/components/hub/hub-themes'
 
 interface HubHeaderProps {
   nome: string
   avatarUrl?: string
   tierLabel: string
+  /** Vínculo com empresa parceira (só vem preenchido quando existe). */
+  empresaVinculo?: EmpresaVinculo | null
   tema: HubTheme
   temaId: HubThemeId
   onSelectTema: (id: HubThemeId) => void
@@ -32,6 +35,7 @@ export function HubHeader({
   nome,
   avatarUrl,
   tierLabel,
+  empresaVinculo,
   tema,
   temaId,
   onSelectTema,
@@ -133,6 +137,18 @@ export function HubHeader({
               <DropdownMenuItem onClick={() => navigate('/resgatar')}>
                 <Ticket className="mr-2 h-4 w-4" /> Resgatar código
               </DropdownMenuItem>
+              {empresaVinculo && (
+                <>
+                  <DropdownMenuSeparator />
+                  <div
+                    role="note"
+                    className="px-2 py-1.5 text-xs leading-snug text-muted-foreground select-none"
+                  >
+                    Acesso {empresaVinculo.plano} pela {empresaVinculo.nomeEmpresa} até{' '}
+                    {empresaVinculo.contratoAte}
+                  </div>
+                </>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onSignOut}>
                 <LogOut className="mr-2 h-4 w-4" /> Sair

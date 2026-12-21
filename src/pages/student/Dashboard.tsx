@@ -38,6 +38,7 @@ import { getLiveSessions } from '@/services/live'
 import { getAnnouncements } from '@/services/announcements'
 import type { LiveSession, PlatformAnnouncement } from '@/types'
 import { useTrackAccess } from '@/hooks/use-track-access'
+import { useEmpresaVinculo } from '@/hooks/use-empresa-vinculo'
 import { LancamentosBanner, ordenaComingSoonNoFim } from '@/components/course/CourseInstructors'
 
 const PLANO_LABEL: Record<string, string> = {
@@ -51,6 +52,7 @@ export default function StudentDashboard() {
   const navigate = useNavigate()
   const hub = useHubData()
   const { tema, temaId, setTema } = useHubTheme()
+  const empresaVinculo = useEmpresaVinculo(user?.id)
 
   const [view, setView] = useState<'hub' | 'cursos' | 'revistas' | 'mentorias'>('hub')
   const [liveSessions, setLiveSessions] = useState<LiveSession[]>([])
@@ -284,6 +286,7 @@ export default function StudentDashboard() {
               nome={user.name || 'Aluno'}
               avatarUrl={avatarUrl}
               tierLabel={`Plano ${tierLabel}${!acessoAtivo ? ' (Expirado)' : ''}`}
+              empresaVinculo={empresaVinculo}
               tema={tema}
               temaId={temaId}
               onSelectTema={setTema}

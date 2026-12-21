@@ -18,6 +18,7 @@ import { Building2, Loader2, Pencil, Plus } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { getEmpresas, type EmpresaItem } from '@/services/admin-empresas'
 import { EmpresaFormDialog } from '@/components/admin/EmpresaFormDialog'
+import { EmpresaDetalheSheet } from '@/components/admin/EmpresaDetalheSheet'
 import { dataCurta } from '@/lib/cupons-ui'
 
 function statusEmpresa(c: EmpresaItem): { label: string; cls: string } {
@@ -42,6 +43,8 @@ export default function EmpresasTab() {
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<EmpresaItem | null>(null)
+  const [detalhe, setDetalhe] = useState<EmpresaItem | null>(null)
+  const [detalheOpen, setDetalheOpen] = useState(false)
 
   const carregar = useCallback(() => {
     setLoading(true)
@@ -116,7 +119,19 @@ export default function EmpresasTab() {
                     .filter(Boolean)
                   return (
                     <TableRow key={c.id}>
-                      <TableCell className="font-medium">{c.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetalhe(c)
+                            setDetalheOpen(true)
+                          }}
+                          className="rounded text-left font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-label={`Ver detalhes da empresa ${c.name}`}
+                        >
+                          {c.name}
+                        </button>
+                      </TableCell>
                       <TableCell className="max-w-48">
                         {dominios.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
@@ -208,6 +223,12 @@ export default function EmpresasTab() {
         editing={editing}
         onClose={() => setDialogOpen(false)}
         onSaved={carregar}
+      />
+
+      <EmpresaDetalheSheet
+        open={detalheOpen}
+        empresa={detalhe}
+        onClose={() => setDetalheOpen(false)}
       />
     </Card>
   )

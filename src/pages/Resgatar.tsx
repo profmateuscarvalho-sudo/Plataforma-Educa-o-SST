@@ -1,10 +1,12 @@
 // Tela pública /resgatar — PASSO 4 dos Cupons e Vouchers.
 // Fluxo: usuário informa o código (pré-preenchido por ?voucher=); se não está
-// logado, o código é guardado (localStorage, sobrevive ao cadastro/login) e ele
-// é mandado para /register (ou /login) com redirect de volta para cá; ao voltar,
-// o código é recuperado e o resgate acontece ao clicar em "Ativar meu acesso".
+// logado, o código é guardado no sessionStorage e ele é mandado para /register
+// (ou /login) com redirect de volta para cá; ao voltar, o código é recuperado
+// do storage e da URL (?voucher=) e o resgate acontece ao clicar em
+// "Ativar meu acesso".
 // O front NUNCA valida o voucher: só chama POST /backend/v1/voucher/resgatar
-// e exibe a resposta do servidor (plano e data de fim em dd/mm/aaaa).
+// e exibe a resposta do servidor (plano e data de fim em dd/mm/aaaa, sem fuso —
+// a rota devolve AAAA-MM-DD e dataCurta lê só as partes da data).
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -14,37 +16,37 @@ import { Badge } from '@/components/ui/badge'
 import { AlertCircle, ArrowRight, BadgeCheck, Gift, Loader2, PartyPopper } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/hooks/use-auth'
-import { useToast } from '@/hooks/use-toast'
-import { dataDeYmd } from '@/lib/cupons-ui'
+import { dataCurta } from '@/lib/cupons-ui'
 
 const STORAGE_KEY = 'voucherPendente'
 
 export function ResgatarVoucher() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { user } = useAuth()
-  const { toast } = useToast()
+  const { user, refreshUser } = useAuth()
 
   const [code, setCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<{ plan_tier: string; until: string } | null>(null)
 
+  // ?voucher= preenche o campo e guarda o código; ao voltar de login/cadastro
+  // (redirect /resgatar?voucher=…) recupera da URL. O storage é o fallback
+  // para o caso de a URL chegar limpa.
   useEffect(() => {
     const daUrl = (params.get('voucher') || '').trim().toUpperCase()
     if (daUrl) {
       setCode(daUrl)
-      localStorage.setItem(STORAGE_KEY, daUrl)
-    } else if (!user) {
-      // Volta de login/cadastro sem ?voucher=: recupera o código guardado
-      const guardado = (localStorage.getItem(STORAGE_KEY) || '').trim().toUpperCase()
-      if (guardado) setCode(guardado)
+      sessionStorage.setItem(STORAGE_KEY, daUrl)
+      return
     }
-  }, [params, user])
+    const guardado = (sessionStorage.getItem(STORAGE_KEY) || '').trim().toUpperCase()
+    if (guardado) setCode(guardado)
+  }, [params])
 
   const goToAuth = (modo: 'login' | 'register') => {
     const codigo = code.trim().toUpperCase()
-    localStorage.setItem(STORAGE_KEY, codigo)
+    sessionStorage.setItem(STORAGE_KEY, codigo)
     navigate(
       `/${modo}?redirect=${encodeURIComponent(`/resgatar?voucher=${encodeURIComponent(codigo)}`)}`,
     )
@@ -59,21 +61,34 @@ export function ResgatarVoucher() {
     setLoading(true)
     setError(null)
     try {
-      const res = await pb.send('/api/backend/v1/voucher/resgatar', {
-        method: 'POST',
-        body: JSON.stringify({ code: codigo }),
-      })
+      const res = await pb.send<{ ok: boolean; plan_tier: string; until: string }>(
+        '/backend/v1/voucher/resgatar',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code: codigo }),
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
       setSucesso({ plan_tier: res.plan_tier, until: res.until })
-      localStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem(STORAGE_KEY)
     } catch (err: any) {
-      setError(err?.message || 'Não foi possível resgatar o voucher. Tente novamente.')
+      // Mensagens em português vêm da rota (vouchers.js): "Código inválido",
+      // "Voucher vencido", "Voucher esgotado", "Você já usou este voucher"…
+      // O corpo { ok:false, error } do e.json() chega em err.response/err.data.
+      const msg =
+        err?.response?.error ||
+        err?.data?.error ||
+        (typeof err?.message === 'string' && !/^(The request failed|\d{3})/.test(err.message)
+          ? err.message
+          : null)
+      setError(msg || 'Não foi possível resgatar o voucher. Tente novamente.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#F4F1E8]">
+    <div className="flex min-h-dvh flex-col bg-[#F4F1E8]">
       <header className="border-b border-[#E6E0D2] bg-white">
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
           <Link to="/" className="font-serif text-xl font-bold text-[#1C1B18]">
@@ -110,13 +125,18 @@ export function ResgatarVoucher() {
                 <strong className="text-[#1C1B18]">
                   {sucesso.plan_tier === 'ouro' ? 'Ouro' : 'Prata'}
                 </strong>{' '}
-                vai até <strong className="text-[#1C1B18]">{dataDeYmd(sucesso.until)}</strong>.
+                vai até <strong className="text-[#1C1B18]">{dataCurta(sucesso.until)}</strong>.
               </p>
-              <Button asChild className="mt-6 w-full h-11 text-base">
-                <Link to="/plataforma">
-                  Ir para o Hub
-                  <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-                </Link>
+              <Button
+                className="mt-6 w-full h-11 text-base"
+                onClick={() => {
+                  // Acesso recém-ativado: atualiza o usuário para o plano e a
+                  // data valerem no Hub sem precisar de novo login.
+                  refreshUser().finally(() => navigate('/plataforma'))
+                }}
+              >
+                Ir para o Hub
+                <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           ) : (
@@ -197,10 +217,10 @@ export function ResgatarVoucher() {
               </form>
 
               {user && (
-                <p className="mt-4 flex items-center gap-1.5 text-xs text-[#5F5A4F]">
+                <p className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-[#5F5A4F]">
                   <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                   Resgatando como {user.name || user.email}
-                  <Badge variant="outline" className="ml-1 text-[10px]">
+                  <Badge variant="outline" className="text-[10px]">
                     {user.email}
                   </Badge>
                 </p>
@@ -210,7 +230,12 @@ export function ResgatarVoucher() {
 
           <p className="mt-6 text-center text-xs text-[#5F5A4F]">
             Dúvidas? Fale com a gente em{' '}
-            <a href="https://wa.me/5585999999999" className="underline underline-offset-2">
+            <a
+              href="https://wa.me/5585999999999"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2"
+            >
               nosso WhatsApp
             </a>
             .

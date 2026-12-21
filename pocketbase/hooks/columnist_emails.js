@@ -169,6 +169,27 @@ onRecordAfterUpdateSuccess((e) => {
     var artEdition = String(e.record.getString('edition') || '').trim()
     var artNotes = String(e.record.getString('editor_notes') || '').trim()
 
+    // Assistente do colunista (Passo 1C): quando o artigo foi enviado por um
+    // ASSISTENTE (submitted_by preenchido e diferente do autor), o MESMO
+    // e-mail de mudança de status também vai para ele.
+    var assistenteEmail = ''
+    var assistenteNome = ''
+    try {
+      var subById = String(e.record.getString('submitted_by') || '').trim()
+      if (subById && subById !== String(e.record.getString('author') || '').trim()) {
+        var assist = $app.findRecordById('users', subById)
+        assistenteEmail = String(assist.getString('email') || '').trim()
+        assistenteNome = String(assist.getString('name') || '').trim()
+      }
+    } catch (errAssist) {
+      console.error(
+        '[colunista-emails] assistente (submitted_by) não encontrado para artigo ' +
+          artId +
+          ': ' +
+          (errAssist && errAssist.message ? errAssist.message : errAssist),
+      )
+    }
+
     var autorNome = ''
     var autorEmail = ''
     var colunaNome = ''
@@ -296,6 +317,36 @@ onRecordAfterUpdateSuccess((e) => {
             logTipo +
             '): ' +
             (errLog && errLog.message ? errLog.message : errLog),
+        )
+      }
+    }
+
+    // MESMO e-mail para o assistente que enviou (submitted_by), quando
+    // existir e for diferente do autor (Passo 1C) — cópia independente:
+    // falha NUNCA bloqueia a gravação nem o e-mail já enviado ao destinatário
+    // principal. (A cópia "enviado" não vai para o assistente: o original já
+    // é um aviso à equipe editorial, e o assistente não revisa o painel.)
+    if (assunto && assistenteEmail && assistenteEmail !== destEmail && agora !== 'enviado') {
+      try {
+        colSend(assistenteEmail, assistenteNome, assunto, body, assunto)
+      } catch (errMailAssist) {
+        console.error(
+          '[colunista-emails] falha ao enviar cópia para o assistente (' +
+            logTipo +
+            ') artigo=' +
+            artId +
+            ': ' +
+            (errMailAssist && errMailAssist.message ? errMailAssist.message : errMailAssist),
+        )
+      }
+      try {
+        colLog(assistenteEmail, assistenteNome, logTipo, assunto)
+      } catch (errLogAssist) {
+        console.error(
+          '[colunista-emails] falha ao gravar email_logs da cópia assistente (' +
+            logTipo +
+            '): ' +
+            (errLogAssist && errLogAssist.message ? errLogAssist.message : errLogAssist),
         )
       }
     }

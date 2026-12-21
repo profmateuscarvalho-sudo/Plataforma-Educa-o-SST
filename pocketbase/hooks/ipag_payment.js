@@ -257,21 +257,37 @@ routerAdd(
         var cupLimite = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
         var cupUsados = 0
         try {
-          var rP = $app
-            .db()
-            .newQuery(
-              "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'paid'",
+          // Contagem EM MEMÓRIA via findRecordsByFilter com filtro
+          // parametrizado {:code} — mesma lógica do cupons.js (paid +
+          // pendentes <24h). newQuery com COUNT(*) panica no JSVM e
+          // atravessa try/catch (500 genérico) — nunca usar aqui.
+          var cupN = 0
+          for (;;) {
+            var cupPagos = $app.findRecordsByFilter(
+              'payments',
+              "coupon_code = {:code} && status = 'paid'",
+              '-created',
+              500,
+              cupN,
+              { code: couponCode },
             )
-            .bind({ code: couponCode })
-            .one()
-          var rQ = $app
-            .db()
-            .newQuery(
-              "SELECT COUNT(*) AS n FROM payments WHERE coupon_code = {:code} AND status = 'pending' AND created >= {:limite}",
+            cupN += cupPagos.length
+            if (cupPagos.length < 500) break
+          }
+          var cupM = 0
+          for (;;) {
+            var cupPend = $app.findRecordsByFilter(
+              'payments',
+              "coupon_code = {:code} && status = 'pending' && created >= {:limite}",
+              '-created',
+              500,
+              cupM,
+              { code: couponCode, limite: cupLimite },
             )
-            .bind({ code: couponCode, limite: cupLimite })
-            .one()
-          cupUsados = Number(rP.n || 0) + Number(rQ.n || 0)
+            cupM += cupPend.length
+            if (cupPend.length < 500) break
+          }
+          cupUsados = cupN + cupM
         } catch (cupDbErr) {
           console.error('[ipag-pay][cupom] falha ao contar usos: ' + cupDbErr.message)
           throw new BadRequestError('Erro ao validar o cupom. Tente novamente.')

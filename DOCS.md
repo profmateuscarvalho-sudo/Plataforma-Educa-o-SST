@@ -126,6 +126,7 @@ Todas as coleções são PocketBase (espelho completo em `src/lib/pocketbase/sch
 | `cpf` | text | CPF (compras). |
 | `estado`, `cidade` | text | Localização. |
 | `profissional_tags` | json/text | Tags profissionais (de `professional_tag_options`). |
+| `partner_company` | relation → partner_companies | Empresa parceira que liberou o plano (opcional; ver 2.7). |
 
 **subscriptions**
 | Campo | Tipo | Significado |
@@ -210,7 +211,26 @@ Todas as coleções são PocketBase (espelho completo em `src/lib/pocketbase/sch
 - **dia_tst_config** — configuração da campanha: `data_limite` (DATA_LIMITE_ISO), `regulamento` (texto/resumo), `encerrado`.
 - **dia_tst_partners** — parceiros da campanha (`nome`, `logo`, `link`).
 
-### 2.6 Operação / infra
+### 2.7 Empresas parceiras
+
+- **partner_companies** — empresa cliente cujo domínio de e-mail libera plano (migração 0214):
+  | Campo | Tipo | Significado |
+  |---|---|---|
+  | `name` | text (required) | Nome da empresa. |
+  | `domains` | text | Domínios separados por vírgula, guardados minúsculos e sem `@` (ex.: `senacsp.edu.br,outra.com.br`). Domínio pessoal (gmail.com, hotmail.com, outlook.com, live.com, yahoo.com, yahoo.com.br, icloud.com, bol.com.br, uol.com.br, terra.com.br) é RECUSADO com erro "Domínio de e-mail pessoal não pode ser usado". |
+  | `plan_tier` | select | Plano concedido: `prata` / `ouro`. |
+  | `contract_end_date` | date | Validade do contrato (YYYY-MM-DD). |
+  | `seats` | number | Vagas (0 = ilimitado). |
+  | `active` | bool | Empresa ativa. |
+  | `notes` | text | Notas internas. |
+  - Regras: `@request.auth.id != "" && @request.auth.role = "admin"` em tudo (listRule/viewRule/createRule/updateRule/deleteRule) — mesmo padrão de `coupons`.
+  - Liberação (hooks `partner_companies.js` / `partner_companies_update.js` / `on_email_verified.js`): usuário com e-mail confirmado cujo domínio EXATO casa com `domains`, empresa `active=true` e `contract_end_date >= hoje` (SP) ganha `partner_company` + `plan_tier` + `contract_end_date` do contrato — **sem nunca rebaixar** (Ouro vigente mantém; data individual maior mantém). Disparada: no create/update da empresa (varre os JÁ confirmados) e no `on_email_verified` (novos cadastros). Sempre invalida o cache do access_guard (`access:<userId>`).
+  - seats lotados: o funcionário não vincula (fica Free) e o dono recebe e-mail "Empresa {nome} atingiu o limite de {seats} vagas — {nome} ({e-mail}) ficou no Free" (um por usuário; Brevo + `email_logs` `email_type='partner_notice'`).
+  - Renovação: mudança de `contract_end_date` na empresa atualiza a data de todos os vinculados (sem rebaixar data individual maior). Fim do contrato: o access_guard já volta para Free pela data — nada a fazer.
+  - **partner_cron.js** — cron diário às 08:10 SP (`10 11 * * *` UTC): para cada empresa ativa cujo contrato vence em EXATAMENTE 15 dias, envia "Contrato da {empresa} vence em {data} — {n} funcionários ativos" para mateus@educacaosst.com.br (uma vez por contrato; Brevo + `email_logs` `email_type='partner_contract'`; contagem de vinculados ativos em memória).
+  - **GET /backend/v1/admin/empresas** (`partner_empresas_rota.js`) — role admin no próprio handler: lista com `seats_used`/`seats` (e `seats_unlimited`), `active_employees` e `employees` por empresa (id, name, email, registered_at, last_access — último acesso hoje não existe no schema de users e vem vazio).
+
+### 2.8 Operação / infra
 
 - **banners** — `location`, `title`, `image`, `link`, `active`, `order`. **Sem uso desde a remoção do módulo "Banners de Patrocínio"**; mantida apenas como histórico (dados e coleção intactos).
 - **announcements** — avisos exibidos na plataforma: `title`, `body`, `active`, `period`.

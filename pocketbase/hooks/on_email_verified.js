@@ -97,6 +97,125 @@ onRecordAfterUpdateSuccess((e) => {
           e.record.id,
         )
     }
+
+    // ------------------------------------------------------------------
+    // EMPRESAS PARCEIRAS (migração 0214): e-mail confirmado + domínio EXATO
+    // da empresa ativa com contrato vigente = entra no plano da empresa
+    // (partner_company + plan_tier + contract_end_date do contrato), SEM
+    // NUNCA REBAIXAR quem já tem plano maior ou data maior. seats lotados:
+    // fica sem vínculo (o aviso de vagas por e-mail acontece na liberação
+    // em lote, que é quando alguém fica de fora).
+    // Tudo INLINE: JSVM não referencia declarações top-level nos callbacks.
+    // ------------------------------------------------------------------
+    try {
+      var userParceiro = $app.findRecordById('users', e.record.id)
+      var emailVerif = String(userParceiro.getString('email') || '').toLowerCase()
+      var posArroba = emailVerif.lastIndexOf('@')
+      if (posArroba > 0) {
+        var domUsuarioVerif = emailVerif.slice(posArroba + 1)
+        if (domUsuarioVerif) {
+          var empresasCand = $app.findRecordsByFilter(
+            'partner_companies',
+            'active = true',
+            '-created',
+            500,
+            0,
+          )
+          var hojeParc = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10)
+          for (var ec = 0; ec < empresasCand.length; ec++) {
+            var empCand = empresasCand[ec]
+            var contratoEmp = String(empCand.getString('contract_end_date') || '')
+              .trim()
+              .slice(0, 10)
+            if (!contratoEmp || contratoEmp < hojeParc) continue
+
+            var domsEmp = String(empCand.getString('domains') || '')
+              .toLowerCase()
+              .split(',')
+            var casa = false
+            for (var de = 0; de < domsEmp.length; de++) {
+              if (
+                String(domsEmp[de] || '')
+                  .trim()
+                  .replace(/^@+/, '') === domUsuarioVerif
+              ) {
+                casa = true
+                break
+              }
+            }
+            if (!casa) continue
+
+            // Já vinculado a esta empresa: nada a fazer (idempotência).
+            if (String(userParceiro.getString('partner_company') || '') === empCand.id) break
+
+            // NUNCA REBAIXA: Ouro vigente mantém; data individual maior também.
+            var tierU = String(userParceiro.getString('plan_tier') || '').toLowerCase()
+            var fimU = String(userParceiro.getString('contract_end_date') || '')
+              .trim()
+              .slice(0, 10)
+            var ativoU = fimU !== '' && fimU >= hojeParc
+            if (ativoU && tierU === 'ouro') break
+            if (ativoU && empCand.getString('plan_tier') !== 'ouro' && fimU > contratoEmp) break
+
+            // seats: 0 = ilimitado; lotado = não vincula (fica como está).
+            var seatsEmp = Math.floor(Number(empCand.getFloat('seats') || 0))
+            if (seatsEmp > 0) {
+              var usados = 0
+              var offParc = 0
+              for (;;) {
+                var pgParc = $app.findRecordsByFilter(
+                  'users',
+                  'partner_company = {:emp}',
+                  '-created',
+                  200,
+                  offParc,
+                  { emp: empCand.id },
+                )
+                usados += pgParc.length
+                if (pgParc.length < 200) break
+                offParc += 200
+              }
+              if (usados >= seatsEmp) break // sem vaga: permanece como está
+            }
+
+            userParceiro.set('partner_company', empCand.id)
+            userParceiro.set('plan_tier', String(empCand.getString('plan_tier') || 'prata'))
+            // Upgrade prata→ouro com data individual maior: mantém a MAIOR data.
+            var dataFinal = contratoEmp
+            if (ativoU && fimU > contratoEmp) dataFinal = fimU
+            userParceiro.set('contract_end_date', dataFinal)
+            $app.saveNoValidate(userParceiro)
+            try {
+              $app.store().remove('access:' + userParceiro.id)
+            } catch (_) {}
+            $app
+              .logger()
+              .info(
+                '[empresas] usuário vinculado via e-mail confirmado',
+                'userId',
+                userParceiro.id,
+                'empresa',
+                empCand.id,
+                'tier',
+                String(empCand.getString('plan_tier') || 'prata'),
+                'until',
+                dataFinal,
+              )
+            break
+          }
+        }
+      }
+    } catch (errParc) {
+      $app
+        .logger()
+        .error(
+          '[empresas] falha na liberação por e-mail confirmado',
+          'error',
+          errParc && errParc.message ? errParc.message : errParc,
+          'userId',
+          e.record.id,
+        )
+    }
   }
 
   return e.next()

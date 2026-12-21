@@ -103,8 +103,8 @@ onRecordAfterUpdateSuccess((e) => {
     // da empresa ativa com contrato vigente = entra no plano da empresa
     // (partner_company + plan_tier + contract_end_date do contrato), SEM
     // NUNCA REBAIXAR quem já tem plano maior ou data maior. seats lotados:
-    // fica sem vínculo (o aviso de vagas por e-mail acontece na liberação
-    // em lote, que é quando alguém fica de fora).
+    // fica sem vínculo (Free) E dispara o aviso de vagas lotadas ao dono
+    // (Brevo + email_logs, um aviso por usuário).
     // Tudo INLINE: JSVM não referencia declarações top-level nos callbacks.
     // ------------------------------------------------------------------
     try {
@@ -175,7 +175,85 @@ onRecordAfterUpdateSuccess((e) => {
                 if (pgParc.length < 200) break
                 offParc += 200
               }
-              if (usados >= seatsEmp) break // sem vaga: permanece como está
+              if (usados >= seatsEmp) {
+                // Vagas lotadas: o funcionário fica SEM vínculo (Free) e o
+                // dono recebe o aviso (Brevo + email_logs), UM e-mail por
+                // usuário — dedupe em memória por processo (mesma mecânica
+                // da liberação em lote).
+                var chaveParc = 'partner_vagas:' + userParceiro.id
+                var jaAvisouParc = false
+                try {
+                  jaAvisouParc = !!$app.store().get(chaveParc)
+                } catch (_) {}
+                if (!jaAvisouParc) {
+                  try {
+                    $app.store().set(chaveParc, 1)
+                  } catch (_) {}
+                  var apiKeyParc = (
+                    $secrets.get('BREVO_API_KEY') ||
+                    $os.getenv('BREVO_API_KEY') ||
+                    ''
+                  ).trim()
+                  var textoParc =
+                    'Empresa ' +
+                    String(empCand.getString('name') || '') +
+                    ' atingiu o limite de ' +
+                    seatsEmp +
+                    ' vagas — ' +
+                    String(userParceiro.getString('name') || '') +
+                    ' (' +
+                    emailVerif +
+                    ') ficou no Free'
+                  var okParc = false
+                  var erroParc = ''
+                  if (apiKeyParc) {
+                    try {
+                      var resParc = $http.send({
+                        url: 'https://api.brevo.com/v3/smtp/email',
+                        method: 'POST',
+                        headers: {
+                          'api-key': apiKeyParc,
+                          'Content-Type': 'application/json',
+                          Accept: 'application/json',
+                        },
+                        body: JSON.stringify({
+                          sender: { name: 'Educação SST', email: 'assinante@educacaosst.com.br' },
+                          to: [{ email: 'mateus@educacaosst.com.br', name: 'Mateus' }],
+                          subject:
+                            'Limite de vagas atingido — ' + String(empCand.getString('name') || ''),
+                          htmlContent:
+                            '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8" /></head><body style="margin:0;padding:0;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;"><div style="padding:32px 12px;"><div style="max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:12px;overflow:hidden;"><div style="height:6px;background-color:#E8792B;font-size:0;line-height:0;">&nbsp;</div><div style="padding:28px 40px;"><p style="margin:0 0 16px;font-size:16px;line-height:26px;color:#334155;">' +
+                            textoParc +
+                            '</p></div></div></div></body></html>',
+                        }),
+                        timeout: 20,
+                      })
+                      okParc = resParc.statusCode >= 200 && resParc.statusCode < 300
+                      if (!okParc) erroParc = 'Brevo HTTP ' + resParc.statusCode
+                    } catch (envParc) {
+                      erroParc = envParc && envParc.message ? envParc.message : 'erro desconhecido'
+                    }
+                  } else {
+                    erroParc = 'BREVO_API_KEY ausente'
+                  }
+                  try {
+                    var colLogParc = $app.findCollectionByNameOrId('email_logs')
+                    var recLogParc = new Record(colLogParc)
+                    recLogParc.set('recipient_email', 'mateus@educacaosst.com.br')
+                    recLogParc.set('recipient_name', 'Mateus')
+                    recLogParc.set('email_type', 'partner_notice')
+                    recLogParc.set('sent', !!okParc)
+                    if (okParc) recLogParc.set('sent_at', new Date().toISOString())
+                    recLogParc.set('error_message', okParc ? '' : erroParc)
+                    $app.save(recLogParc)
+                  } catch (lgParc) {
+                    console.error(
+                      '[empresas] falha ao gravar email_logs: ' + (lgParc && lgParc.message),
+                    )
+                  }
+                }
+                break // sem vaga: permanece como está (Free)
+              }
             }
 
             userParceiro.set('partner_company', empCand.id)

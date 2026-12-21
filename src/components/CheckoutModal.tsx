@@ -32,6 +32,8 @@ import { tokenizeCardDetailed } from '@/lib/ipag'
 import { detectCardBrand } from '@/lib/card-brand'
 import { trackMeta } from '@/lib/meta-pixel'
 import { extractMagazineIssueNumber } from '@/lib/magazine-utils'
+import { CupomField } from '@/components/CupomField'
+import { validarCupom, aplicarCupomNoTotal, type CupomValido } from '@/lib/cupom-checkout'
 import type { Magazine } from '@/types'
 
 interface CheckoutModalProps {
@@ -69,6 +71,8 @@ interface CheckoutModalProps {
   /** Chamado quando o pagamento é confirmado (Pix 'paid' ou cartão aprovado)
       — o pai revalida o acesso (ex.: usePurchasedMagazines) sem recarregar. */
   onPaid?: () => void
+  /** Cupom vindo da URL (?cupom=) — validado e aplicado sozinho ao abrir. */
+  initialCouponCode?: string | null
 }
 
 type PayStep = 'idle' | 'tokenizing' | 'paying'
@@ -93,6 +97,7 @@ export function CheckoutModal({
   slotPrice,
   reservaMentoria,
   onPaid,
+  initialCouponCode,
 }: CheckoutModalProps) {
   const isModalOpen = open !== undefined ? open : isOpen || false
   const handleOpen = setIsOpen || setOpen
@@ -173,6 +178,27 @@ export function CheckoutModal({
   const subtotal = hasMentorship ? (slotPrice || 0) * slotCount : displayPrice
   const discount = !isMagazine && hasMentorship && slotCount >= 2 ? subtotal * 0.2 : 0
   const finalPrice = isReserva ? displayPriceReserva : subtotal - discount
+
+  // CUPOM (PASSO 4B): valida via GET /backend/v1/cupom/validar com o
+  // product_type do caso (magazine/course/mentorship) e envia coupon_code na
+  // cobrança — o front NUNCA calcula o valor definitivo (piso R$ 5 é do
+  // servidor). Na mentoria o desconto incide sobre o total JÁ com o desconto
+  // de assinante/20% (finalPrice abaixo é a base do resumo).
+  const [cupom, setCupom] = useState<CupomValido | null>(null)
+  const [cupomAutoAplicado, setCupomAutoAplicado] = useState(false)
+  // Total que a rota de validação cobraria — só para EXIBIÇÃO do resumo.
+  const totalComCupom = cupom ? aplicarCupomNoTotal(finalPrice, cupom) : finalPrice
+  // ?cupom=CÓDIGO na URL: aplica o cupom sozinho ao abrir (uma vez por abertura;
+  // código inválido simplesmente não aplica — o usuário pode digitar outro).
+  useEffect(() => {
+    if (!isModalOpen || cupom || cupomAutoAplicado || !initialCouponCode) return
+    setCupomAutoAplicado(true)
+    validarCupom(initialCouponCode.trim().toUpperCase(), productType)
+      .then((res) => setCupom(res))
+      .catch(() => {
+        // código inválido: simplesmente não aplica — o usuário pode digitar outro
+      })
+  }, [isModalOpen, cupom, cupomAutoAplicado, initialCouponCode, productType])
 
   const [payMethod, setPayMethod] = useState<'pix' | 'card'>('pix')
   const [step, setStep] = useState<PayStep>('idle')
@@ -279,6 +305,8 @@ export function CheckoutModal({
       setCpfValue('')
       setCpfError(null)
       setCardRefusal(null)
+      setCupom(null)
+      setCupomAutoAplicado(false)
     }
   }, [isModalOpen])
 
@@ -391,6 +419,7 @@ export function CheckoutModal({
       payload.mentorship_id = mentorshipId
       if (hasMentorship) payload.selected_slots = slots
     }
+    if (cupom) payload.coupon_code = cupom.code
     return payload
   }
 
@@ -403,6 +432,7 @@ export function CheckoutModal({
       date: reservaMentoria!.date,
       time: reservaMentoria!.time,
       type: payMethod,
+      ...(cupom ? { coupon_code: cupom.code } : {}),
       customer: {
         name: user?.name || user?.email || '',
         cpf_cnpj: cleanCpf,
@@ -696,11 +726,31 @@ export function CheckoutModal({
               </p>
             )}
             <div className="py-4">
+              <div className="mb-4">
+                <CupomField
+                  productType={productType}
+                  cupom={cupom}
+                  onAplicar={setCupom}
+                  onRemover={() => setCupom(null)}
+                />
+              </div>
               {isReserva && displayPriceReserva > 0 && (
                 <div className="mb-6 text-center bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
                   <p className="text-sm text-muted-foreground font-medium">Total a pagar</p>
                   <p className="text-3xl font-bold text-primary">
-                    {formatCurrency(displayPriceReserva)}
+                    {cupom ? (
+                      <span className="flex flex-wrap items-baseline justify-end gap-x-2">
+                        <span
+                          className="text-base font-semibold text-slate-400 line-through"
+                          aria-label="Preço original"
+                        >
+                          {formatCurrency(displayPriceReserva)}
+                        </span>
+                        <span>{formatCurrency(totalComCupom)}</span>
+                      </span>
+                    ) : (
+                      formatCurrency(displayPriceReserva)
+                    )}
                   </p>
                 </div>
               )}
@@ -718,16 +768,50 @@ export function CheckoutModal({
                       <span>- {formatCurrency(discount)}</span>
                     </div>
                   )}
+                  {cupom && (
+                    <div className="flex justify-between text-emerald-600 font-medium">
+                      <span>Cupom {cupom.code}</span>
+                      <span>- {formatCurrency(finalPrice - totalComCupom)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between font-bold pt-1 border-t border-slate-200">
                     <span>Total</span>
-                    <span>{formatCurrency(finalPrice)}</span>
+                    <span>
+                      {cupom ? (
+                        <span className="flex items-baseline gap-2">
+                          <span
+                            className="text-xs font-semibold text-slate-400 line-through"
+                            aria-label="Preço original"
+                          >
+                            {formatCurrency(finalPrice)}
+                          </span>
+                          {formatCurrency(totalComCupom)}
+                        </span>
+                      ) : (
+                        formatCurrency(finalPrice)
+                      )}
+                    </span>
                   </div>
                 </div>
               )}
               {!hasMentorship && (
                 <div className="mb-6 text-center bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center justify-between">
                   <p className="text-sm text-muted-foreground font-medium">Total a pagar</p>
-                  <p className="text-3xl font-bold text-primary">{formatCurrency(finalPrice)}</p>
+                  <p className="text-3xl font-bold text-primary">
+                    {cupom ? (
+                      <span className="flex flex-wrap items-baseline justify-end gap-x-2">
+                        <span
+                          className="text-base font-semibold text-slate-400 line-through"
+                          aria-label="Preço original"
+                        >
+                          {formatCurrency(finalPrice)}
+                        </span>
+                        <span>{formatCurrency(totalComCupom)}</span>
+                      </span>
+                    ) : (
+                      formatCurrency(finalPrice)
+                    )}
+                  </p>
                 </div>
               )}
               <form onSubmit={handleSubmit} className="space-y-4">

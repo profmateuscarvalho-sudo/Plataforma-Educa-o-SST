@@ -107,6 +107,34 @@ export default function Assinar() {
     navigate(`/login?${params.toString()}`)
   }
 
+  // ?cupom=CÓDIGO na URL: guarda em sessionStorage (try/catch) para o cupom
+  // sobreviver ao cadastro/login — o SubscriptionCheckoutModal lê e aplica
+  // sozinho ao abrir. Limpa a URL para o código não ficar exposto nela.
+  const cupomUrl = searchParams.get('cupom')
+  useEffect(() => {
+    if (!cupomUrl) return
+    try {
+      sessionStorage.setItem('cupom_assinatura', cupomUrl.trim().toUpperCase())
+    } catch {
+      // sessionStorage indisponível (privacidade etc.) — sem cupom, sem erro
+    }
+    const proximo = new URLSearchParams(searchParams)
+    proximo.delete('cupom')
+    setSearchParams(proximo, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cupomUrl])
+
+  // Lê o cupom guardado só quando o checkout abre (e some ao fechar sem usar).
+  const [cupomSalvo, setCupomSalvo] = useState<string | null>(null)
+  useEffect(() => {
+    if (!checkoutOpen) return
+    try {
+      setCupomSalvo(sessionStorage.getItem('cupom_assinatura'))
+    } catch {
+      setCupomSalvo(null)
+    }
+  }, [checkoutOpen])
+
   const semPreco = !prata || !precos
   const parcela = precos ? formatBRL(precos.installment) : ''
   const pixAVista = precos ? formatPixAVista(precos.yearlyPixTotal) : ''
@@ -225,6 +253,7 @@ export default function Assinar() {
         isOpen={checkoutOpen}
         setIsOpen={handleCheckoutOpenChange}
         plan={prata ?? null}
+        initialCouponCode={cupomSalvo}
       />
     </div>
   )

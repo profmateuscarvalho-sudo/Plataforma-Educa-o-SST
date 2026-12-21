@@ -34,6 +34,7 @@ import PublicSimulados from './pages/public/Simulados'
 import SimuladoSession from './pages/public/SimuladoSession'
 import Planos from './pages/Planos'
 import Assinar from './pages/Assinar'
+import Resgatar from './pages/Resgatar'
 
 import StudentDashboard from './pages/student/Dashboard'
 import CourseLesson from './pages/student/Lesson'
@@ -126,6 +127,7 @@ const App = () => (
               <Route path="/simulados/:id" element={<SimuladoSession />} />
               <Route path="/planos" element={<Planos />} />
               <Route path="/assinar" element={<Assinar />} />
+              <Route path="/resgatar" element={<Resgatar />} />
               <Route path="/documentarios/:id" element={<DocumentaryPitch />} />
               <Route path="/convite" element={<Convite />} />
               <Route path="/politica-de-privacidade" element={<PrivacyPolicy />} />

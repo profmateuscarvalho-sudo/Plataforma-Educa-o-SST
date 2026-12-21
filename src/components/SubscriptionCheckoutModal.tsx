@@ -39,15 +39,19 @@ import { tokenizeCardDetailed } from '@/lib/ipag'
 import { detectCardBrand } from '@/lib/card-brand'
 import { formatCpf, sanitizeCpf, validateCpf } from '@/lib/cpf'
 import { trackMeta } from '@/lib/meta-pixel'
+import { CupomField } from '@/components/CupomField'
+import { validarCupom, aplicarCupomNoTotal, type CupomValido } from '@/lib/cupom-checkout'
 
 export function SubscriptionCheckoutModal({
   isOpen,
   setIsOpen,
   plan,
+  initialCouponCode,
 }: {
   isOpen: boolean
   setIsOpen: (v: boolean) => void
   plan: SubscriptionPlan | null
+  initialCouponCode?: string | null
 }) {
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('pix')
   const [installments, setInstallments] = useState(1)
@@ -61,6 +65,8 @@ export function SubscriptionCheckoutModal({
   } | null>(null)
   const [cpfValue, setCpfValue] = useState('')
   const [cpfError, setCpfError] = useState<string | null>(null)
+  const [cupom, setCupom] = useState<CupomValido | null>(null)
+  const [cupomAutoAplicado, setCupomAutoAplicado] = useState(false)
   const { toast } = useToast()
   const { user, refreshUser } = useAuth()
 
@@ -73,8 +79,22 @@ export function SubscriptionCheckoutModal({
       setCpfError(null)
       setPaymentMethod('pix')
       setInstallments(1)
+      setCupom(null)
+      setCupomAutoAplicado(false)
     }
   }, [isOpen, plan])
+
+  // /assinar?cupom=CÓDIGO: aplica o cupom automaticamente ao abrir o checkout
+  // (validação sempre via rota — o front nunca calcula o valor final)
+  useEffect(() => {
+    if (!isOpen || !plan || cupom || cupomAutoAplicado || !initialCouponCode) return
+    setCupomAutoAplicado(true)
+    validarCupom(initialCouponCode.trim().toUpperCase(), 'subscription')
+      .then((res) => setCupom(res))
+      .catch(() => {
+        // código inválido: simplesmente não aplica — o usuário pode digitar outro
+      })
+  }, [isOpen, plan, cupom, cupomAutoAplicado, initialCouponCode])
 
   // Polling Pix a cada 3s enquanto pixData e activePaymentId estiverem ativos
   useEffect(() => {
@@ -128,6 +148,12 @@ export function SubscriptionCheckoutModal({
   const pricing = calcularPrecosDePlano(plan)
   const cardTotal = pricing.yearlyCardTotal
   const pixTotal = pricing.yearlyPixTotal
+  // Total com cupom para EXIBIÇÃO — o valor definitivo é sempre o que o
+  // servidor calcular e gravar (piso R$ 5). Pix e cartão com o mesmo desconto.
+  const descontoCard = cardTotal - aplicarCupomNoTotal(cardTotal, cupom!)
+  const descontoPix = pixTotal - aplicarCupomNoTotal(pixTotal, cupom!)
+  const cardTotalCupom = cardTotal - descontoCard
+  const pixTotalCupom = pixTotal - descontoPix
   const displayName = plan.name
   const description = 'Assinatura anual — 12x sem juros no cartão ou Pix à vista'
 
@@ -197,6 +223,7 @@ export function SubscriptionCheckoutModal({
         phone: user.phone || '',
       },
     }
+    if (cupom) payload.coupon_code = cupom.code
 
     // Meta Pixel: InitiateCheckout com o valor do plano escolhido (não fixo),
     // ANTES de abrir o pagamento. O frontend não define o amount (o backend
@@ -375,13 +402,37 @@ export function SubscriptionCheckoutModal({
                   <p className="text-xs text-slate-500 mt-0.5">{description}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xl font-bold text-primary">{formatCurrency(cardTotal)}</p>
+                  {cupom ? (
+                    <>
+                      <p className="text-sm text-slate-400 line-through">
+                        {formatCurrency(cardTotal)}
+                      </p>
+                      <p className="text-xl font-bold text-primary">
+                        {formatCurrency(cardTotalCupom)}
+                      </p>
+                      <p className="text-xs font-semibold text-emerald-600">
+                        −{formatCurrency(descontoCard)} com {cupom.code}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xl font-bold text-primary">{formatCurrency(cardTotal)}</p>
+                  )}
                   <p className="text-xs text-slate-400">
-                    12x de {formatCurrency(pricing.installment)} sem juros
+                    {cupom
+                      ? `${installments || 12}x de ${formatCurrency(cardTotalCupom / (installments || 12))} sem juros`
+                      : `12x de ${formatCurrency(pricing.installment)} sem juros`}
                   </p>
                 </div>
               </div>
             </div>
+
+            {/* Campo de cupom (reutilizável) */}
+            <CupomField
+              productType="subscription"
+              cupom={cupom}
+              onAplicar={setCupom}
+              onRemover={() => setCupom(null)}
+            />
 
             {pixData ? (
               <div className="flex flex-col items-center space-y-3 py-2">
@@ -468,7 +519,16 @@ export function SubscriptionCheckoutModal({
                         Clique em pagar para gerar o QR Code Pix instantaneamente.
                       </p>
                       <p className="mt-2 text-lg font-bold text-emerald-600">
-                        {formatCurrency(pixTotal)} à vista no Pix
+                        {cupom ? (
+                          <span className="flex flex-wrap items-baseline justify-center gap-x-2">
+                            <span className="text-sm font-normal text-slate-400 line-through">
+                              {formatCurrency(pixTotal)}
+                            </span>
+                            {formatCurrency(pixTotalCupom)} à vista no Pix
+                          </span>
+                        ) : (
+                          <>{formatCurrency(pixTotal)} à vista no Pix</>
+                        )}
                       </p>
                     </div>
                   </TabsContent>
@@ -531,12 +591,13 @@ export function SubscriptionCheckoutModal({
                         </SelectTrigger>
                         <SelectContent>
                           {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
-                            const installmentValue = Math.round((cardTotal / n) * 100) / 100
+                            const base = cupom ? cardTotalCupom : cardTotal
+                            const installmentValue = Math.round((base / n) * 100) / 100
                             return (
                               <SelectItem key={n} value={String(n)}>
                                 {n === 1
                                   ? `1x de ${formatCurrency(installmentValue)} (à vista)`
-                                  : `${n}x de ${formatCurrency(installmentValue)} — total ${formatCurrency(cardTotal)}`}
+                                  : `${n}x de ${formatCurrency(installmentValue)} — total ${formatCurrency(base)}`}
                               </SelectItem>
                             )
                           })}

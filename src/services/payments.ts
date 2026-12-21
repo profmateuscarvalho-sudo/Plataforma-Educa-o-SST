@@ -52,6 +52,8 @@ export interface CreatePaymentPayload {
   installments?: number
   mentorship_id?: string
   selected_slots?: { date: string; time: string }[]
+  /** Código do cupom (PASSO 4) — o servidor revalida e recalcula o total. */
+  coupon_code?: string
 }
 
 export interface CreatePaymentResponse {

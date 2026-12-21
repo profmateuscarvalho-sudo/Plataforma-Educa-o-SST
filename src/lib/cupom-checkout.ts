@@ -48,12 +48,20 @@ export function aplicarCupomNoTotal(total: number, cupom: CupomValido): number {
 }
 
 export function extrairErroCupom(e: any): string {
-  return (
+  // A rota devolve erros como { ok:false, error: "Cupom inválido" } — o client
+  // PocketBase coloca o corpo em err.response (ou err.data).
+  const msg =
+    e?.response?.error ||
+    e?.data?.error ||
     e?.response?.message ||
     e?.data?.message ||
-    (typeof e?.message === 'string' && e.message) ||
-    'Não foi possível validar o cupom.'
-  )
+    (typeof e?.message === 'string' &&
+    e.message !== 'Failed to fetch' &&
+    !e.message.includes('400') &&
+    !e.message.includes('404')
+      ? e.message
+      : null)
+  return msg || 'Não foi possível validar o cupom. Tente novamente.'
 }
 
 // pb é export default (não {pb}) em lib/pocketbase/client.ts

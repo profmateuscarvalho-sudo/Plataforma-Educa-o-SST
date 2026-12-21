@@ -9,6 +9,7 @@ import { HubGreeting } from '@/components/hub/HubGreeting'
 import { HubEditionOfMonth } from '@/components/hub/HubEditionOfMonth'
 import { HubContinueBanner } from '@/components/hub/HubContinueBanner'
 import { HubStudyGrid, type HubStudyItem } from '@/components/hub/HubStudyGrid'
+import { HubVoucherLink } from '@/components/hub/HubVoucherLink'
 import {
   HubDevLinha,
   HubMural,
@@ -318,6 +319,9 @@ export default function StudentDashboard() {
             <HubContinueBanner emAndamento={hub.emAndamento} carregandoAula={hub.carregando} />
 
             <HubStudyGrid itens={estudar} />
+
+            {/* Item discreto "Tenho um voucher" — leva a /resgatar (PASSO 4) */}
+            <HubVoucherLink />
 
             <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-10">
               <div>

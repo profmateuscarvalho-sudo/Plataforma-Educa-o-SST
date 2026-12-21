@@ -150,8 +150,8 @@ export function SubscriptionCheckoutModal({
   const pixTotal = pricing.yearlyPixTotal
   // Total com cupom para EXIBIÇÃO — o valor definitivo é sempre o que o
   // servidor calcular e gravar (piso R$ 5). Pix e cartão com o mesmo desconto.
-  const descontoCard = cardTotal - aplicarCupomNoTotal(cardTotal, cupom!)
-  const descontoPix = pixTotal - aplicarCupomNoTotal(pixTotal, cupom!)
+  const descontoCard = cupom ? cardTotal - aplicarCupomNoTotal(cardTotal, cupom) : 0
+  const descontoPix = cupom ? pixTotal - aplicarCupomNoTotal(pixTotal, cupom) : 0
   const cardTotalCupom = cardTotal - descontoCard
   const pixTotalCupom = pixTotal - descontoPix
   const displayName = plan.name

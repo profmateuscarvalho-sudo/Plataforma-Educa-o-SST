@@ -62,7 +62,8 @@ export async function validarCupom(
 /** RESUMO VISUAL do cupom sobre um total já calculado (base do servidor).
  *  Piso de R$ 5,00 igual ao do servidor; o valor cobrado na rota de pagamento
  *  é recalculado lá — este número nunca é enviado como preço. */
-export function aplicarCupomNoTotal(total: number, cupom: CupomValido): number {
+export function aplicarCupomNoTotal(total: number, cupom: CupomValido | null | undefined): number {
+  if (!cupom) return total
   const desconto =
     cupom.discount_type === 'percent' ? total * (cupom.discount_value / 100) : cupom.discount_value
   return Math.max(5, Math.max(0, total - desconto))

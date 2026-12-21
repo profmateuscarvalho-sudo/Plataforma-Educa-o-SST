@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T15:47:00.761Z",
+  "generatedAt": "2026-12-21T16:13:27.637Z",
   "collections": [
     {
       "name": "users",
@@ -5007,10 +5007,10 @@
       "name": "column_articles",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id)",
-        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id)",
-        "create": "@request.auth.id != \"\" && @request.body.author = @request.auth.id && (@request.auth.role = \"admin\" || @request.body.status = \"rascunho\")",
-        "update": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || (author = @request.auth.id && (status = \"rascunho\" || status = \"devolvido\")))",
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id || (@collection.columnist_assistants.columnist ?= author && @collection.columnist_assistants.assistant ?= @request.auth.id && @collection.columnist_assistants.active ?= true))",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || author = @request.auth.id || (@collection.columnist_assistants.columnist ?= author && @collection.columnist_assistants.assistant ?= @request.auth.id && @collection.columnist_assistants.active ?= true))",
+        "create": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || ((@request.body.author = @request.auth.id || (@collection.columnist_assistants.columnist ?= @request.body.author && @collection.columnist_assistants.assistant ?= @request.auth.id && @collection.columnist_assistants.active ?= true)) && @request.body.status = \"rascunho\"))",
+        "update": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || ((author = @request.auth.id || (@collection.columnist_assistants.columnist ?= author && @collection.columnist_assistants.assistant ?= @request.auth.id && @collection.columnist_assistants.active ?= true)) && (status = \"rascunho\" || status = \"devolvido\")))",
         "delete": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || (author = @request.auth.id && status = \"rascunho\"))"
       },
       "fields": [

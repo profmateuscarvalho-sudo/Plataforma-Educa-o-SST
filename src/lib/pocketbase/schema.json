@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T00:33:54.816Z",
+  "generatedAt": "2026-12-21T00:49:48.717Z",
   "collections": [
     {
       "name": "users",
@@ -5182,11 +5182,11 @@
       "name": "vouchers",
       "type": "base",
       "apiRules": {
-        "list": null,
-        "view": null,
-        "create": null,
-        "update": null,
-        "delete": null
+        "list": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "view": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "create": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
       },
       "fields": [
         {
@@ -5260,8 +5260,8 @@
       "name": "voucher_redemptions",
       "type": "base",
       "apiRules": {
-        "list": null,
-        "view": null,
+        "list": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "view": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
         "create": null,
         "update": null,
         "delete": null
@@ -5308,11 +5308,11 @@
       "name": "coupons",
       "type": "base",
       "apiRules": {
-        "list": null,
-        "view": null,
-        "create": null,
-        "update": null,
-        "delete": null
+        "list": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "view": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "create": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
+        "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""
       },
       "fields": [
         {

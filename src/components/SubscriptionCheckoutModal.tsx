@@ -430,7 +430,7 @@ export function SubscriptionCheckoutModal({
                   )}
                   <p className="text-xs text-slate-400">
                     {cupom
-                      ? `${installments || 12}x de ${formatCurrency(cardTotalCupom / (installments || 12))} sem juros`
+                      ? `12x de ${formatCurrency(cardTotalCupom / 12)} sem juros`
                       : `12x de ${formatCurrency(pricing.installment)} sem juros`}
                   </p>
                 </div>

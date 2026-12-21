@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ExternalLink, FileText, Loader2, PenLine, Plus, Trash2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
@@ -12,6 +12,7 @@ import {
   type ColumnArticle,
   type EstadoTermo,
 } from '@/services/colunista'
+import { listarMinhasColunas, type MinhaColunaVinculo } from '@/services/colunista-colunas'
 import { MeusAssistentesSection } from '@/components/colunista/MeusAssistentesSection'
 import {
   AlertDialog,
@@ -33,6 +34,12 @@ import {
 // Passo 3: cada artigo abre o editor em /plataforma/minha-coluna/artigo/:id
 // e rascunhos ganham botão "Excluir" com confirmação.
 // Passo 2A: seção "Meus assistentes" no fim da página (após o aceite).
+// Passo 2B: com ?colunista={id} — e o id entre as colunas de
+// /backend/v1/colunista/minhas-colunas — abre a visão do ASSISTENTE: título
+// "Coluna de {nome} — você está ajudando como assistente", sem a etapa do
+// termo (se o colunista não aceitou, só um aviso), sem "Excluir" e sem
+// "Meus assistentes"; lista e cria artigos com author = colunista. Não exige
+// users.columnist.
 // ---------------------------------------------------------------------------
 
 const STATUS_LABEL: Record<string, string> = {
@@ -69,6 +76,20 @@ export default function MinhaColuna() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const colunistaParam = searchParams.get('colunista') || ''
+
+  // Passo 2B: valida o ?colunista= contra /minhas-colunas antes de decidir o
+  // modo. null = ainda verificando; [] = não assessora ninguém. O modo
+  // assistente SÓ entra quando o id do parâmetro está na lista; fora dela,
+  // vale o comportamento de hoje (colunista comum).
+  const [vinculos, setVinculos] = useState<MinhaColunaVinculo[] | null>(null)
+  const vinculo =
+    colunistaParam && vinculos
+      ? vinculos.find((v) => v.columnist_id === colunistaParam) || null
+      : null
+  const modoAssistente = !!colunistaParam && !!vinculo
+
   const [termo, setTermo] = useState<EstadoTermo | null>(null)
   const [liOTexto, setLiOTexto] = useState(false)
   const [aceitando, setAceitando] = useState(false)
@@ -79,20 +100,43 @@ export default function MinhaColuna() {
   const [confirmarExclusao, setConfirmarExclusao] = useState<ColumnArticle | null>(null)
   const recarregarRef = useRef<() => void>(() => {})
 
+  useEffect(() => {
+    if (!colunistaParam) {
+      setVinculos(null)
+      return
+    }
+    let vivo = true
+    setVinculos(null)
+    listarMinhasColunas().then((vs) => {
+      if (vivo) setVinculos(vs)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [colunistaParam])
+
+  // O assistente cria/lista com author = colunista; o colunista, com o próprio.
+  const autorAtivo = modoAssistente && vinculo ? vinculo.columnist_id : undefined
+
   const recarregar = useCallback(() => {
     setCarregandoArtigos(true)
-    listarMeusArtigos()
+    listarMeusArtigos(autorAtivo)
       .then(setArtigos)
       .catch(() => setArtigos([]))
       .finally(() => setCarregandoArtigos(false))
-  }, [])
+  }, [autorAtivo])
   recarregarRef.current = recarregar
 
   useEffect(() => {
+    if (!user) return
+    if (modoAssistente) {
+      recarregar()
+      return
+    }
     getEstadoTermo()
       .then(setTermo)
       .catch(() => setTermo({ aceito: false, pdfUrl: null }))
-  }, [])
+  }, [user, modoAssistente, recarregar])
 
   useEffect(() => {
     if (termo?.aceito) recarregar()
@@ -118,8 +162,9 @@ export default function MinhaColuna() {
   const novoArtigo = async () => {
     setCriando(true)
     try {
-      const artigo = await criarRascunho()
-      navigate(`/plataforma/minha-coluna/artigo/${artigo.id}`)
+      const artigo = await criarRascunho(autorAtivo)
+      const qs = modoAssistente ? `?colunista=${encodeURIComponent(autorAtivo!)}` : ''
+      navigate(`/plataforma/minha-coluna/artigo/${artigo.id}${qs}`)
     } catch {
       toast({
         title: 'Erro',
@@ -154,15 +199,128 @@ export default function MinhaColuna() {
     navigate('/login', { replace: true })
     return null
   }
+
+  // Verificando o ?colunista=: tela de espera enquanto /minhas-colunas responde.
+  if (colunistaParam && vinculos === null) {
+    return (
+      <div className="min-h-dvh bg-[#F6F3EC] px-4 py-16">
+        <p className="mx-auto max-w-3xl text-sm text-[#5F5A4F]">Carregando coluna...</p>
+      </div>
+    )
+  }
+
   // Mesma proteção do editor (passo 3): a área do colunista exige a flag
-  // columnist=true, mesmo para admin (decisão do projeto).
-  if (!user.columnist) {
+  // columnist=true, mesmo para admin (decisão do projeto). A visão do
+  // assistente (passo 2B) NÃO exige a flag — basta o vínculo válido.
+  if (!modoAssistente && !user.columnist) {
     navigate('/plataforma', { replace: true })
     return null
   }
 
   const nomeColuna = user.column_name || 'Minha coluna'
   const aceito = !!termo?.aceito
+
+  if (modoAssistente && vinculo) {
+    const nomeColunista = vinculo.columnist_name || 'colunista'
+    const termoColunistaOk = vinculo.termo_aceito === 'sim'
+    return (
+      <div className="min-h-dvh bg-[#F6F3EC]">
+        <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8 md:py-12">
+          {/* Pílula "← Hub" */}
+          <button
+            type="button"
+            onClick={() => navigate('/plataforma')}
+            className="mb-8 inline-flex items-center gap-1.5 rounded-full border border-[#E5DFD0] bg-white px-4 py-1.5 text-sm font-medium text-[#5F5A4F] transition-colors hover:bg-[#EFEBE0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D] focus-visible:ring-offset-2"
+          >
+            <span aria-hidden>←</span> Hub
+          </button>
+
+          {/* Título da visão do assistente */}
+          <h1 className="font-serif text-3xl font-bold text-[#2B2926] md:text-4xl">
+            Coluna de {nomeColunista} — você está ajudando como assistente
+          </h1>
+          <p className="mt-2 text-sm text-[#5F5A4F]">
+            Escreva e acompanhe os artigos desta coluna, em nome de {nomeColunista}.
+          </p>
+
+          {/* Sem o termo aceito PELO COLUNISTA: aviso e sem botão de novo artigo */}
+          {!termoColunistaOk ? (
+            <div
+              role="alert"
+              className="mt-10 rounded-3xl border border-amber-200 bg-amber-50 p-6 md:p-8"
+            >
+              <p className="font-serif text-xl font-bold text-amber-900">
+                Aguardando {nomeColunista} aceitar o termo
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-amber-800">
+                Enquanto o termo de colaboração não for aceito, esta coluna fica bloqueada para
+                novos artigos.
+              </p>
+            </div>
+          ) : (
+            <section aria-label="Artigos da coluna" className="mt-10">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-serif text-xl font-bold text-[#2B2926] md:text-2xl">
+                  Artigos da coluna
+                </h2>
+                <button
+                  type="button"
+                  onClick={novoArtigo}
+                  disabled={criando}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#FBBF2D] px-5 py-2.5 text-sm font-semibold text-[#2B2926] transition-colors hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D] focus-visible:ring-offset-2"
+                >
+                  {criando ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  ) : (
+                    <Plus className="h-4 w-4" aria-hidden />
+                  )}
+                  Novo artigo
+                </button>
+              </div>
+
+              {carregandoArtigos ? (
+                <p className="mt-6 text-sm text-[#5F5A4F]">Carregando artigos...</p>
+              ) : artigos.length === 0 ? (
+                <div className="mt-6 rounded-3xl border border-dashed border-[#D9D2C0] bg-white/60 p-10 text-center">
+                  <PenLine className="mx-auto h-8 w-8 text-[#B9B09A]" aria-hidden />
+                  <p className="mt-4 text-sm text-[#5F5A4F]">
+                    Esta coluna ainda não tem artigos. Clique em <strong>Novo artigo</strong> para
+                    começar.
+                  </p>
+                </div>
+              ) : (
+                <ul className="mt-6 space-y-3">
+                  {artigos.map((a) => (
+                    <li
+                      key={a.id}
+                      className="flex items-center justify-between gap-4 rounded-2xl border border-[#E5DFD0] bg-white px-5 py-4 shadow-sm"
+                    >
+                      <Link
+                        to={`/plataforma/minha-coluna/artigo/${a.id}?colunista=${encodeURIComponent(vinculo.columnist_id)}`}
+                        className="min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF2D]"
+                      >
+                        <p className="truncate font-medium text-[#2B2926] hover:underline">
+                          {a.title || 'Sem título'}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#8A8272]">{dataCurta(a.created)}</p>
+                      </Link>
+                      <span
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
+                          STATUS_CLASSE[a.status] || STATUS_CLASSE.rascunho
+                        }`}
+                      >
+                        {STATUS_LABEL[a.status] || a.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-dvh bg-[#F6F3EC]">

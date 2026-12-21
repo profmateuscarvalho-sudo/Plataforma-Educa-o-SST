@@ -113,22 +113,25 @@ export async function aceitarTermo(): Promise<void> {
   })
 }
 
-// Cria um rascunho vazio (author = usuário logado) e devolve o artigo criado.
-export async function criarRascunho(): Promise<ColumnArticle> {
+// Cria um rascunho vazio (author = usuário logado, ou o colunista informado
+// quando quem cria é o assistente — passo 2B) e devolve o artigo criado.
+export async function criarRascunho(authorId?: string): Promise<ColumnArticle> {
   if (!uid()) throw new Error('Usuário não autenticado')
   const rec = await pb.collection('column_articles').create<Record<string, unknown>>({
     title: 'Sem título',
-    author: uid(),
+    author: authorId || uid(),
     status: 'rascunho',
   })
   return normalizarArtigo(rec as Record<string, unknown>)
 }
 
-// Lista os artigos do autor (a regra da 0193 já limita ao dono/admin).
-export async function listarMeusArtigos(): Promise<ColumnArticle[]> {
+// Lista os artigos do autor (padrão: o usuário logado; o assistente passa o id
+// do colunista — as regras da 0193/0219 já limitam a dono/admin/assistente).
+export async function listarMeusArtigos(authorId?: string): Promise<ColumnArticle[]> {
   if (!uid()) throw new Error('Usuário não autenticado')
+  const autor = authorId || uid()
   const res = await pb.collection('column_articles').getList<Record<string, unknown>>(1, 100, {
-    filter: `author = "${uid()}"`,
+    filter: `author = "${autor}"`,
     sort: '-created',
   })
   return (res.items || []).map((r) => normalizarArtigo(r as Record<string, unknown>))

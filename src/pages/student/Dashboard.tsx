@@ -40,6 +40,7 @@ import type { LiveSession, PlatformAnnouncement } from '@/types'
 import { useTrackAccess } from '@/hooks/use-track-access'
 import { useEmpresaVinculo } from '@/hooks/use-empresa-vinculo'
 import { LancamentosBanner, ordenaComingSoonNoFim } from '@/components/course/CourseInstructors'
+import { listarMinhasColunas, type MinhaColunaVinculo } from '@/services/colunista-colunas'
 
 const PLANO_LABEL: Record<string, string> = {
   free: 'Free',
@@ -89,6 +90,15 @@ export default function StudentDashboard() {
     getAnnouncements()
       .then(setAnnouncements)
       .catch(() => {})
+  }, [userId])
+
+  // Passo 2B — visão do assistente: colunas em que o logado assessora alguém.
+  // Um card "Coluna de {nome}" por colunista na seção Estudar, sem exigir a
+  // flag users.columnist.
+  const [colunasAssistidas, setColunasAssistidas] = useState<MinhaColunaVinculo[]>([])
+  useEffect(() => {
+    if (!userId) return
+    listarMinhasColunas().then(setColunasAssistidas)
   }, [userId])
 
   const isLiveVisible = (l: LiveSession) => {
@@ -168,8 +178,18 @@ export default function StudentDashboard() {
             } as HubStudyItem,
           ]
         : []),
+      // Passo 2B — assistente do colunista: um card por coluna assistida,
+      // levando à visão de assistente (sem exigir users.columnist).
+      ...colunasAssistidas.map(
+        (c): HubStudyItem => ({
+          title: `Coluna de ${c.columnist_name || 'colunista'}`,
+          status: c.column_name || 'Assistindo o colunista',
+          icon: PenLine,
+          href: `/plataforma/minha-coluna?colunista=${encodeURIComponent(c.columnist_id)}`,
+        }),
+      ),
     ],
-    [statusSimulados, statusRevistas, user?.columnist],
+    [statusSimulados, statusRevistas, user?.columnist, colunasAssistidas],
   )
 
   // "Desenvolver": Mentorias (com selo quando Prata/Ouro têm 30% OFF), Minhas

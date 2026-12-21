@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Loader2, Pencil, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import {
+  FileText,
+  Loader2,
+  Pencil,
+  Search,
+  Trash2,
+  UserPlus,
+  UserRoundCog,
+  Users,
+} from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,6 +42,7 @@ import {
 } from '@/services/admin-colunistas'
 import type { User } from '@/types'
 import ArtigosTab from '@/components/admin/ArtigosTab'
+import { AssistentesSheet } from '@/components/admin/AssistentesSheet'
 
 // ---------------------------------------------------------------------------
 // /admin/colunistas — passo 4A (admin). Aba "Colunistas" é a funcional:
@@ -90,6 +100,9 @@ export default function AdminColunistas() {
   // ---- remover ----
   const [removendo, setRemovendo] = useState<ColunistaAdmin | null>(null)
   const [excluindo, setExcluindo] = useState(false)
+
+  // ---- assistentes (painel lateral, passo 2A) ----
+  const [assistentesDe, setAssistentesDe] = useState<ColunistaAdmin | null>(null)
 
   const recarregar = useCallback(async (termo: string) => {
     setCarregando(true)
@@ -347,6 +360,17 @@ export default function AdminColunistas() {
                       type="button"
                       variant="ghost"
                       size="sm"
+                      onClick={() => setAssistentesDe(c)}
+                      aria-label={`Gerenciar assistentes de ${c.name}`}
+                      className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900"
+                    >
+                      <UserRoundCog className="h-4 w-4" aria-hidden />
+                      <span className="hidden md:inline">Assistentes</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => {
                         setRenomeando(c)
                         setNovoNomeColuna(c.column_name)
@@ -536,6 +560,13 @@ export default function AdminColunistas() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Painel lateral: assistentes do colunista da linha (passo 2A) */}
+      <AssistentesSheet
+        colunista={assistentesDe}
+        open={!!assistentesDe}
+        onClose={() => setAssistentesDe(null)}
+      />
     </div>
   )
 }

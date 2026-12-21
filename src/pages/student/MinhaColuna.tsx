@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, ExternalLink, FileText, Loader2, PenLine, Plus, Trash2 } from 'lucide-react'
+import { ExternalLink, FileText, Loader2, PenLine, Plus, Trash2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import {
@@ -12,6 +12,7 @@ import {
   type ColumnArticle,
   type EstadoTermo,
 } from '@/services/colunista'
+import { MeusAssistentesSection } from '@/components/colunista/MeusAssistentesSection'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +32,7 @@ import {
 // o botão "+ Novo artigo" e a lista de artigos com selo colorido de status.
 // Passo 3: cada artigo abre o editor em /plataforma/minha-coluna/artigo/:id
 // e rascunhos ganham botão "Excluir" com confirmação.
+// Passo 2A: seção "Meus assistentes" no fim da página (após o aceite).
 // ---------------------------------------------------------------------------
 
 const STATUS_LABEL: Record<string, string> = {
@@ -305,6 +307,24 @@ export default function MinhaColuna() {
                 ))}
               </ul>
             )}
+          </section>
+        )}
+
+        {/* Meus assistentes — pessoas que escrevem/enviam no nome do colunista */}
+        {aceito && (
+          <section
+            aria-label="Meus assistentes"
+            className="mt-10 rounded-3xl border border-[#E5DFD0] bg-white p-6 shadow-sm md:p-8"
+          >
+            <h2 className="font-serif text-xl font-bold text-[#2B2926] md:text-2xl">
+              Meus assistentes
+            </h2>
+            <p className="mt-1 text-sm text-[#5F5A4F]">
+              Pessoas que podem escrever e enviar artigos em seu nome.
+            </p>
+            <div className="mt-5">
+              <MeusAssistentesSection variante="colunista" />
+            </div>
           </section>
         )}
       </div>

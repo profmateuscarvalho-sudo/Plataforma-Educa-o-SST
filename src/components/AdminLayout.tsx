@@ -28,6 +28,7 @@ import {
   PenLine,
   CalendarDays,
   TicketPercent,
+  Building2,
 } from 'lucide-react'
 
 type MenuItem = {
@@ -71,6 +72,7 @@ const sections: MenuSection[] = [
       { label: 'Planos de Assinatura', icon: BadgeCent, path: '/admin/planos' },
       { label: 'Vendas', icon: BookOpen, path: '/admin/vendas' },
       { label: 'Cupons e Vouchers', icon: TicketPercent, path: '/admin/cupons' },
+      { label: 'Empresas parceiras', icon: Building2, path: '/admin/empresas' },
       { label: 'Leads', icon: Users, path: '/admin/leads' },
     ],
   },

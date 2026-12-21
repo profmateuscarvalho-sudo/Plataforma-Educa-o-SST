@@ -18,10 +18,10 @@
 //       status de envio usado pelo fluxo de coluna — ver
 //       columnist_emails.js) e quem age é assistente: recusa com a mensagem
 //       EXATA "O colunista ainda precisa aceitar o termo" se o AUTOR ainda
-//       não tiver aceite da versão ATIVA do termo (mesma checagem da rota
-//       POST /columnista/artigos: registro em columnist_acceptances com
-//       user = author && versao = versão ativa). Autor e admin NUNCA passam
-//       por esta checagem — comportamento deles não muda.
+//       não tiver aceite do termo: users.columnist_terms_accepted_at do
+//       author preenchido — a MESMA regra que a tela "Minha coluna"
+//       (src/services/colunista.ts) e a rota minhas-colunas usam. Autor e
+//       admin NUNCA passam por esta checagem — comportamento deles não muda.
 //
 // REGRAS JSVM: sem imports, sem $os; declarações top-level NÃO são visíveis
 // dentro dos callbacks — toda a lógica vive INLINE em cada callback. Sem
@@ -156,38 +156,21 @@ onRecordUpdateRequest((e) => {
       (statusAntes === 'rascunho' || statusAntes === 'devolvido') && statusAgora === 'enviado'
     if (!saiParaEnvio) return e.next()
 
-    var versaoAtiva = ''
+    // Aceite do colunista = users.columnist_terms_accepted_at do AUTHOR
+    //    preenchido (mesma regra de src/services/colunista.ts). Sem colunas
+    //    de columnist_terms/columnist_acceptances aqui.
+    var aceitou = false
     try {
-      var termos = $app.findRecordsByFilter('columnist_terms', 'ativo = true', '-created', 1, 0)
-      if (termos && termos.length > 0) versaoAtiva = String(termos[0].get('versao') || '')
-    } catch (errTermo) {
+      var autorRec = $app.findRecordById('users', authorOriginal)
+      aceitou = String(autorRec.get('columnist_terms_accepted_at') || '') !== ''
+    } catch (errAutor) {
       console.error(
-        '[colunista-assistente-guard] erro ao ler termo ativo: ' +
-          (errTermo && errTermo.message ? errTermo.message : errTermo),
+        '[colunista-assistente-guard] erro ao ler o colunista: ' +
+          (errAutor && errAutor.message ? errAutor.message : errAutor),
       )
+      aceitou = false
     }
-    if (!versaoAtiva) {
-      throw new BadRequestError('O colunista ainda precisa aceitar o termo')
-    }
-
-    var aceites = []
-    try {
-      aceites = $app.findRecordsByFilter(
-        'columnist_acceptances',
-        'user = {:u} && versao = {:v}',
-        '',
-        1,
-        0,
-        { u: authorOriginal, v: versaoAtiva },
-      )
-    } catch (errAceite) {
-      console.error(
-        '[colunista-assistente-guard] erro ao ler aceites do termo: ' +
-          (errAceite && errAceite.message ? errAceite.message : errAceite),
-      )
-      aceites = []
-    }
-    if (!aceites || aceites.length === 0) {
+    if (!aceitou) {
       throw new BadRequestError('O colunista ainda precisa aceitar o termo')
     }
   } catch (errGuard) {

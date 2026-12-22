@@ -20,6 +20,8 @@ import {
   PlayCircle,
   Eye,
   Edit,
+  Pencil,
+  ListChecks,
   CheckSquare,
   GraduationCap,
 } from 'lucide-react'
@@ -34,10 +36,13 @@ import {
   updateModule,
   deleteModule,
   createLesson,
+  updateLesson,
   deleteLesson,
   createMaterial,
+  updateMaterial,
   deleteMaterial,
   createQuiz,
+  updateQuiz,
   deleteQuiz,
 } from '@/services/curriculum'
 import { Course, Instructor, Module, Lesson, Material, Quiz } from '@/types'
@@ -52,6 +57,9 @@ type DialogState =
   | { type: 'module' }
   | { type: 'edit_module'; module: Module }
   | { type: 'lesson' | 'material' | 'quiz'; moduleId: string }
+  | { type: 'edit_lesson'; lesson: Lesson }
+  | { type: 'edit_material'; material: Material }
+  | { type: 'edit_quiz'; quiz: Quiz }
   | null
 
 export default function CourseBuilder() {
@@ -145,11 +153,80 @@ export default function CourseBuilder() {
         description: (fd.get('description') as string) || '',
         topics: (fd.get('topics') as string) || '',
       })
-      toast({ title: 'Módulo atualizado' })
+      toast({ title: 'Salvo' })
       setDialog(null)
       loadData()
     } catch {
       toast({ title: 'Erro', variant: 'destructive' })
+    }
+  }
+
+  const submitEditLesson = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (dialog?.type !== 'edit_lesson') return
+    const fd = new FormData(e.currentTarget)
+    try {
+      await updateLesson(dialog.lesson.id, {
+        title: fd.get('title') as string,
+        description: (fd.get('description') as string) || '',
+        panda_video_id: fd.get('panda_video_id') as string,
+        order: Number(fd.get('order') || 0),
+      })
+      toast({ title: 'Salvo' })
+      setDialog(null)
+      loadData()
+    } catch (err) {
+      toast({
+        title: 'Erro ao salvar aula',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const submitEditMaterial = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (dialog?.type !== 'edit_material') return
+    const fd = new FormData(e.currentTarget)
+    const file = fd.get('file') as File | null
+    try {
+      // Sem novo arquivo, mantém o atual: envia apenas o título.
+      if (file && file.size > 0) {
+        await updateMaterial(dialog.material.id, fd)
+      } else {
+        const data = new FormData()
+        data.append('title', (fd.get('title') as string) || '')
+        await updateMaterial(dialog.material.id, data)
+      }
+      toast({ title: 'Salvo' })
+      setDialog(null)
+      loadData()
+    } catch (err) {
+      toast({
+        title: 'Erro ao salvar material',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
+    }
+  }
+
+  const submitEditQuiz = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (dialog?.type !== 'edit_quiz') return
+    const fd = new FormData(e.currentTarget)
+    try {
+      await updateQuiz(dialog.quiz.id, {
+        title: fd.get('title') as string,
+      })
+      toast({ title: 'Salvo' })
+      setDialog(null)
+      loadData()
+    } catch (err) {
+      toast({
+        title: 'Erro ao salvar quiz',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -381,14 +458,28 @@ export default function CourseBuilder() {
                             <PlayCircle className="w-4 h-4 text-primary" />
                             <span className="font-medium text-sm">{l.title}</span>
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-red-500"
-                            onClick={() => remove('lesson', l.id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-slate-500"
+                              title="Editar aula"
+                              aria-label={`Editar aula ${l.title}`}
+                              onClick={() => setDialog({ type: 'edit_lesson', lesson: l })}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-red-500"
+                              title="Excluir aula"
+                              aria-label={`Excluir aula ${l.title}`}
+                              onClick={() => remove('lesson', l.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </div>
                       ))}
                     {!lessons.filter((l) => l.module === mod.id).length && (
@@ -427,8 +518,19 @@ export default function CourseBuilder() {
                               className="h-8 w-8 text-slate-500"
                               onClick={() => setSelectedQuiz(q)}
                               title="Gerenciar Perguntas"
+                              aria-label={`Gerenciar perguntas do quiz ${q.title}`}
                             >
-                              <Edit className="w-4 h-4" />
+                              <ListChecks className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-slate-500"
+                              title="Editar quiz"
+                              aria-label={`Editar quiz ${q.title}`}
+                              onClick={() => setDialog({ type: 'edit_quiz', quiz: q })}
+                            >
+                              <Pencil className="w-4 h-4" />
                             </Button>
                             <Button
                               variant="ghost"
@@ -470,14 +572,28 @@ export default function CourseBuilder() {
                             <FileText className="w-4 h-4 text-accent" />
                             <span className="font-medium text-sm">{m.title}</span>
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-red-500"
-                            onClick={() => remove('material', m.id)}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
+                          <div className="flex gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-slate-500"
+                              title="Editar material"
+                              aria-label={`Editar material ${m.title}`}
+                              onClick={() => setDialog({ type: 'edit_material', material: m })}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-red-500"
+                              title="Excluir material"
+                              aria-label={`Excluir material ${m.title}`}
+                              onClick={() => remove('material', m.id)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
                         </div>
                       ))}
                     {!materials.filter((m) => m.module === mod.id).length && (
@@ -636,6 +752,108 @@ export default function CourseBuilder() {
               </div>
               <Button type="submit" className="w-full">
                 Criar Quiz
+              </Button>
+            </form>
+          )}
+          {dialog?.type === 'edit_lesson' && (
+            <form
+              onSubmit={submitEditLesson}
+              className="space-y-4"
+              key={`edit_lesson_${dialog.lesson.id}`}
+            >
+              <DialogHeader>
+                <DialogTitle>Editar Aula</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lesson-title">Título</Label>
+                <Input
+                  id="edit-lesson-title"
+                  name="title"
+                  defaultValue={dialog.lesson.title}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lesson-panda">ID do Vídeo (Panda Video)</Label>
+                <Input
+                  id="edit-lesson-panda"
+                  name="panda_video_id"
+                  defaultValue={dialog.lesson.panda_video_id}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lesson-description">Descrição</Label>
+                <Textarea
+                  id="edit-lesson-description"
+                  name="description"
+                  rows={3}
+                  defaultValue={dialog.lesson.description}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-lesson-order">Ordem de Exibição (Opcional)</Label>
+                <Input
+                  id="edit-lesson-order"
+                  name="order"
+                  type="number"
+                  defaultValue={dialog.lesson.order || 0}
+                />
+              </div>
+              <Button type="submit" className="w-full">
+                Salvar Alterações
+              </Button>
+            </form>
+          )}
+          {dialog?.type === 'edit_material' && (
+            <form
+              onSubmit={submitEditMaterial}
+              className="space-y-4"
+              key={`edit_material_${dialog.material.id}`}
+            >
+              <DialogHeader>
+                <DialogTitle>Editar Material</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="edit-material-title">Título do Material</Label>
+                <Input
+                  id="edit-material-title"
+                  name="title"
+                  defaultValue={dialog.material.title}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-material-file">Trocar arquivo (opcional)</Label>
+                <Input id="edit-material-file" name="file" type="file" />
+                <p className="text-xs text-muted-foreground">Sem novo arquivo, o atual é mantido</p>
+              </div>
+              <Button type="submit" className="w-full">
+                Salvar Alterações
+              </Button>
+            </form>
+          )}
+          {dialog?.type === 'edit_quiz' && (
+            <form
+              onSubmit={submitEditQuiz}
+              className="space-y-4"
+              key={`edit_quiz_${dialog.quiz.id}`}
+            >
+              <DialogHeader>
+                <DialogTitle>Editar Quiz</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="edit-quiz-title">Título do Quiz</Label>
+                <Input
+                  id="edit-quiz-title"
+                  name="title"
+                  defaultValue={dialog.quiz.title}
+                  required
+                  placeholder="Ex: Avaliação do Módulo 1"
+                />
+              </div>
+              <Button type="submit" className="w-full">
+                Salvar Alterações
               </Button>
             </form>
           )}

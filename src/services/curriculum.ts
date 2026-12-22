@@ -31,6 +31,10 @@ export const createLesson = async (data: Partial<Lesson>) => {
   return await pb.collection('lessons').create<Lesson>(data)
 }
 
+export const updateLesson = async (id: string, data: Partial<Lesson>) => {
+  return await pb.collection('lessons').update<Lesson>(id, data)
+}
+
 export const deleteLesson = async (id: string) => {
   return await pb.collection('lessons').delete(id)
 }
@@ -44,6 +48,10 @@ export const getCourseMaterials = async (courseId: string) => {
 
 export const createMaterial = async (data: FormData) => {
   return await pb.collection('materials').create<Material>(data)
+}
+
+export const updateMaterial = async (id: string, data: FormData) => {
+  return await pb.collection('materials').update<Material>(id, data)
 }
 
 export const deleteMaterial = async (id: string) => {
@@ -61,6 +69,10 @@ export const createQuiz = async (data: Partial<Quiz>) => {
   return await pb.collection('quizzes').create<Quiz>(data)
 }
 
+export const updateQuiz = async (id: string, data: Partial<Quiz>) => {
+  return await pb.collection('quizzes').update<Quiz>(id, data)
+}
+
 export const deleteQuiz = async (id: string) => {
   return await pb.collection('quizzes').delete(id)
 }
@@ -74,6 +86,10 @@ export const getQuizQuestions = async (quizId: string) => {
 
 export const createQuizQuestion = async (data: Partial<QuizQuestion>) => {
   return await pb.collection('quiz_questions').create<QuizQuestion>(data)
+}
+
+export const updateQuizQuestion = async (id: string, data: Partial<QuizQuestion>) => {
+  return await pb.collection('quiz_questions').update<QuizQuestion>(id, data)
 }
 
 export const deleteQuizQuestion = async (id: string) => {

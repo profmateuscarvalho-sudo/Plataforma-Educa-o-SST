@@ -55,6 +55,16 @@ export interface Course extends RecordModel {
   coming_soon?: boolean
   /** PASSO 1A: rótulo curto de lançamento, ex.: "Março de 2027" */
   launch_label?: string
+  /** PASSO 1 (venda): subtítulo curto, ex.: "Com Aljan Machado, da Arkhe Consultoria" */
+  subtitle?: string
+  /** PASSO 1 (venda): apresentação do curso (texto longo) */
+  intro?: string
+  /** PASSO 1 (venda): um item por linha — "Ao final, você terá referências para" */
+  outcomes?: string
+  /** PASSO 1 (venda): texto curto, ex.: "6 horas" */
+  workload?: string
+  /** PASSO 1 (venda): nível, opcional */
+  level?: string
   expand?: { instructors?: Instructor[] }
 }
 
@@ -62,6 +72,10 @@ export interface Module extends RecordModel {
   title: string
   order: number
   course: string
+  /** PASSO 1 (venda): descrição curta do módulo */
+  description?: string
+  /** PASSO 1 (venda): um tópico por linha — "O que você vai ver" */
+  topics?: string
 }
 
 export interface Lesson extends RecordModel {

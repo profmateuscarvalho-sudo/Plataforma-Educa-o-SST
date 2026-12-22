@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -117,10 +118,13 @@ export default function CourseBuilder() {
 
   const submitModule = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const fd = new FormData(e.currentTarget)
     try {
       await createModule({
         course: id,
-        title: new FormData(e.currentTarget).get('title') as string,
+        title: fd.get('title') as string,
+        description: (fd.get('description') as string) || '',
+        topics: (fd.get('topics') as string) || '',
       })
       toast({ title: 'Módulo criado' })
       setDialog(null)
@@ -138,6 +142,8 @@ export default function CourseBuilder() {
       await updateModule(dialog.module.id, {
         title: fd.get('title') as string,
         order: Number(fd.get('order') || 0),
+        description: (fd.get('description') as string) || '',
+        topics: (fd.get('topics') as string) || '',
       })
       toast({ title: 'Módulo atualizado' })
       setDialog(null)
@@ -269,6 +275,61 @@ export default function CourseBuilder() {
                 defaultValue={course.launch_label}
                 placeholder="Ex.: Março de 2027"
                 maxLength={40}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="grid md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="details_subtitle">Subtítulo</Label>
+            <Input
+              id="details_subtitle"
+              name="subtitle"
+              defaultValue={course.subtitle}
+              placeholder="Ex.: Com Aljan Machado, da Arkhe Consultoria"
+              maxLength={160}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="details_intro">Apresentação</Label>
+            <Textarea
+              id="details_intro"
+              name="intro"
+              rows={3}
+              defaultValue={course.intro}
+              placeholder="Texto de apresentação do curso exibido na página de venda"
+            />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <Label htmlFor="details_outcomes">Ao final, o aluno terá referências para</Label>
+            <Textarea
+              id="details_outcomes"
+              name="outcomes"
+              rows={4}
+              defaultValue={course.outcomes}
+              placeholder="Um item por linha"
+            />
+            <p className="text-xs text-muted-foreground">um item por linha</p>
+          </div>
+          <div className="grid grid-cols-2 gap-4 md:col-span-2">
+            <div className="space-y-2">
+              <Label htmlFor="details_workload">Carga horária</Label>
+              <Input
+                id="details_workload"
+                name="workload"
+                defaultValue={course.workload}
+                placeholder="Ex.: 6 horas"
+                maxLength={80}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="details_level">Nível</Label>
+              <Input
+                id="details_level"
+                name="level"
+                defaultValue={course.level}
+                placeholder="Ex.: Iniciante"
+                maxLength={80}
               />
             </div>
           </div>
@@ -453,6 +514,25 @@ export default function CourseBuilder() {
                 <Label>Título</Label>
                 <Input name="title" required />
               </div>
+              <div className="space-y-2">
+                <Label htmlFor="module-description">Descrição</Label>
+                <Textarea
+                  id="module-description"
+                  name="description"
+                  rows={2}
+                  placeholder="Descrição curta do módulo"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="module-topics">Tópicos do módulo</Label>
+                <Textarea
+                  id="module-topics"
+                  name="topics"
+                  rows={4}
+                  placeholder={'Um tópico por linha\nEx.: NR-35 na prática'}
+                />
+                <p className="text-xs text-muted-foreground">um tópico por linha</p>
+              </div>
               <Button type="submit" className="w-full">
                 Salvar
               </Button>
@@ -474,6 +554,27 @@ export default function CourseBuilder() {
               <div className="space-y-2">
                 <Label>Ordem de Exibição (Opcional)</Label>
                 <Input name="order" type="number" defaultValue={dialog.module.order || 0} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-module-description">Descrição</Label>
+                <Textarea
+                  id="edit-module-description"
+                  name="description"
+                  rows={2}
+                  defaultValue={dialog.module.description}
+                  placeholder="Descrição curta do módulo"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-module-topics">Tópicos do módulo</Label>
+                <Textarea
+                  id="edit-module-topics"
+                  name="topics"
+                  rows={4}
+                  defaultValue={dialog.module.topics}
+                  placeholder={'Um tópico por linha\nEx.: NR-35 na prática'}
+                />
+                <p className="text-xs text-muted-foreground">um tópico por linha</p>
               </div>
               <Button type="submit" className="w-full">
                 Salvar Alterações

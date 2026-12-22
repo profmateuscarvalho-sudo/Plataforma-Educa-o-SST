@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T20:25:00.841Z",
+  "generatedAt": "2026-12-22T20:54:06.413Z",
   "collections": [
     {
       "name": "users",
@@ -241,6 +241,36 @@
         },
         {
           "name": "launch_label",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "subtitle",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "intro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "outcomes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "workload",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "level",
           "type": "text",
           "required": false,
           "system": false
@@ -646,6 +676,18 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "topics",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_modules_course` ON `modules` (course)"]

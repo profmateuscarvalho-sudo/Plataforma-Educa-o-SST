@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -126,6 +127,69 @@ export function CourseFormDialog({
               defaultValue={editing?.description}
               autoComplete="off"
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="course-subtitle">Subtítulo</Label>
+            <Input
+              id="course-subtitle"
+              name="subtitle"
+              defaultValue={editing?.subtitle}
+              placeholder="Ex.: Com Aljan Machado, da Arkhe Consultoria"
+              maxLength={160}
+              autoComplete="off"
+            />
+            {fieldErrors.subtitle && (
+              <p className="text-xs text-red-500 mt-1">{fieldErrors.subtitle}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="course-intro">Apresentação</Label>
+            <Textarea
+              id="course-intro"
+              name="intro"
+              defaultValue={editing?.intro}
+              placeholder="Texto de apresentação do curso exibido na página de venda"
+              rows={4}
+            />
+            {fieldErrors.intro && <p className="text-xs text-red-500 mt-1">{fieldErrors.intro}</p>}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="course-outcomes">Ao final, o aluno terá referências para</Label>
+            <Textarea
+              id="course-outcomes"
+              name="outcomes"
+              defaultValue={editing?.outcomes}
+              placeholder="Um item por linha"
+              rows={4}
+            />
+            <p className="text-xs text-muted-foreground">um item por linha</p>
+            {fieldErrors.outcomes && (
+              <p className="text-xs text-red-500 mt-1">{fieldErrors.outcomes}</p>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="course-workload">Carga horária</Label>
+              <Input
+                id="course-workload"
+                name="workload"
+                defaultValue={editing?.workload}
+                placeholder="Ex.: 6 horas"
+                maxLength={80}
+                autoComplete="off"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="course-level">Nível</Label>
+              <Input
+                id="course-level"
+                name="level"
+                defaultValue={editing?.level}
+                placeholder="Ex.: Iniciante"
+                maxLength={80}
+                autoComplete="off"
+              />
+            </div>
           </div>
           <div className="space-y-2">
             <Label>Professor(es)</Label>

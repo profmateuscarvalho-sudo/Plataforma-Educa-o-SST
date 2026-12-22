@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T19:40:30.541Z",
+  "generatedAt": "2026-12-22T19:43:16.202Z",
   "collections": [
     {
       "name": "users",
@@ -5882,6 +5882,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []

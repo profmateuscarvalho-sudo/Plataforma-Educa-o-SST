@@ -4,7 +4,7 @@
 // botão amarelo "Tenho interesse nesta mentoria"). O card NUNCA é escondido:
 // mentoria ativa aparece sempre. Compartilhado pela listagem pública (/mentorias)
 // e pela área de mentorias do Hub (/plataforma, view=mentorias).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, CalendarClock, Check, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Mentorship } from '@/types'
@@ -65,16 +65,12 @@ interface MentoriaComInteresseProps {
   mentoria: Mentorship
   temDesconto: boolean
   onAbrir: (id: string) => void
-  /** Avisa o pai que a consulta de vaga terminou (com ou sem horário livre),
-   * para o bloco grande "Novas datas em breve" saber quando aparecer. */
-  onResolved?: (temVaga: boolean) => void
 }
 
 export function MentoriaComInteresse({
   mentoria,
   temDesconto,
   onAbrir,
-  onResolved,
 }: MentoriaComInteresseProps) {
   const fase = useMentorshipVaga(mentoria.id)
   const { user } = useAuth()
@@ -83,16 +79,6 @@ export function MentoriaComInteresse({
   const [enviando, setEnviando] = useState(false)
   const [registrado, setRegistrado] = useState(false)
   const [temInteresseSalvo, setTemInteresseSalvo] = useState(false)
-
-  const onResolvedRef = useRef(onResolved)
-  onResolvedRef.current = onResolved
-  const resolvedRef = useRef(false)
-  useEffect(() => {
-    if (fase !== 'carregando' && !resolvedRef.current) {
-      resolvedRef.current = true
-      onResolvedRef.current?.(fase === 'com-vaga')
-    }
-  }, [fase])
 
   useEffect(() => {
     setTemInteresseSalvo(jaRegistradoLocal(mentoria.id))
@@ -202,7 +188,7 @@ function MentoriaCardComInteresse({
         )}
       </div>
 
-      <div className="p-5 sm:p-6 flex flex-col flex-grow">
+      <div className="p-5 sm:p-6 flex flex-col flex-grow min-w-0">
         <span className="text-xs uppercase tracking-wider text-[#7F7869] font-bold">
           Com {mentoria.mentor_name}
         </span>
@@ -218,63 +204,71 @@ function MentoriaCardComInteresse({
           </span>
         )}
 
-        <div className="mt-auto pt-4 flex items-end justify-between gap-3">
-          <div>
-            <span className="block text-[11px] uppercase tracking-wider text-[#7F7869] font-bold">
-              Investimento
-            </span>
-            {temDesconto && mentoria.price > 0 ? (
-              <>
-                <span className="block text-sm text-[#7F7869] line-through">
-                  {formatBRL(mentoria.price || 0)}
-                </span>
-                <span className="block text-lg font-bold text-[#173F33]">
-                  {formatBRL(mentorshipDiscountedPrice(mentoria.price || 0))}
-                </span>
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#173F33]">
-                  30% OFF assinantes
-                </span>
-              </>
-            ) : mentoria.price === 0 ? (
-              <span className="block text-lg font-bold text-[#1C1B18]">Gratuito</span>
-            ) : (
-              <>
-                <span className="block text-lg font-bold text-[#1C1B18]">
-                  {formatBRL(mentoria.price || 0)}
-                </span>
-                <span className="block text-[11px] font-semibold text-[#7F7869]">
-                  30% off assinantes Prata
-                </span>
-              </>
+        {/* Preço em linha própria; o botão de interesse (sem vaga) fica SEMPRE
+            em largura total na linha de baixo — na mesma linha do preço ele
+            transbordava o card (mobile 390px). "Ver horários" (com vaga) é
+            curto e pode ficar ao lado do preço. */}
+        <div className="mt-auto pt-4 flex flex-col gap-3">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <span className="block text-[11px] uppercase tracking-wider text-[#7F7869] font-bold">
+                Investimento
+              </span>
+              {temDesconto && mentoria.price > 0 ? (
+                <>
+                  <span className="block text-sm text-[#7F7869] line-through">
+                    {formatBRL(mentoria.price || 0)}
+                  </span>
+                  <span className="block text-lg font-bold text-[#173F33]">
+                    {formatBRL(mentorshipDiscountedPrice(mentoria.price || 0))}
+                  </span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#173F33]">
+                    30% OFF assinantes
+                  </span>
+                </>
+              ) : mentoria.price === 0 ? (
+                <span className="block text-lg font-bold text-[#1C1B18]">Gratuito</span>
+              ) : (
+                <>
+                  <span className="block text-lg font-bold text-[#1C1B18]">
+                    {formatBRL(mentoria.price || 0)}
+                  </span>
+                  <span className="block text-[11px] font-semibold text-[#7F7869]">
+                    30% off assinantes Prata
+                  </span>
+                </>
+              )}
+            </div>
+
+            {temVaga && (
+              <Button
+                className="rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none h-11 px-5 shrink-0"
+                onClick={() => onAbrir(mentoria.id)}
+                aria-label={`Ver horários de ${mentoria.title}`}
+              >
+                Ver horários
+                <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
+              </Button>
             )}
           </div>
-
-          {temVaga ? (
-            <Button
-              className="rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none h-11 px-5 shrink-0"
-              onClick={() => onAbrir(mentoria.id)}
-              aria-label={`Ver horários de ${mentoria.title}`}
-            >
-              Ver horários
-              <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
-            </Button>
-          ) : registrado ? (
-            <Button
-              disabled
-              className="rounded-full font-bold bg-[#FDBE2D]/40 text-[#1C1B18] shadow-none h-11 px-5 shrink-0 cursor-not-allowed"
-            >
-              Interesse registrado <Check className="w-4 h-4 ml-1.5" aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button
-              className="rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none h-11 px-5 shrink-0 disabled:opacity-60"
-              onClick={onInteresse}
-              disabled={enviando}
-              aria-label={`Tenho interesse nesta mentoria: ${mentoria.title}`}
-            >
-              {enviando ? 'Enviando…' : 'Tenho interesse nesta mentoria'}
-            </Button>
-          )}
+          {!temVaga &&
+            (registrado ? (
+              <Button
+                disabled
+                className="mt-3 w-full rounded-full font-bold bg-[#FDBE2D]/40 text-[#1C1B18] shadow-none h-11 px-5 cursor-not-allowed"
+              >
+                Interesse registrado <Check className="w-4 h-4 ml-1.5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                className="mt-3 w-full rounded-full font-bold bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none h-11 px-5 disabled:opacity-60"
+                onClick={onInteresse}
+                disabled={enviando}
+                aria-label={`Tenho interesse nesta mentoria: ${mentoria.title}`}
+              >
+                {enviando ? 'Enviando…' : 'Tenho interesse nesta mentoria'}
+              </Button>
+            ))}
         </div>
       </div>
     </div>

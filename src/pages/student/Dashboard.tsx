@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useHubData, urlArquivo } from '@/components/hub/useHubData'
@@ -17,7 +17,8 @@ import {
   type HubMuralItem,
   type HubMuralTipo,
 } from '@/components/hub/HubDevelopMural'
-import { MentorshipList } from '@/components/student/MentorshipList'
+import { MentoriasListagem } from '@/components/mentorias/MentoriasListagem'
+import { CalendarioMentoria } from '@/components/mentorias/CalendarioMentoria'
 import { HubAgendaCard } from '@/components/hub/HubAgendaCard'
 import { ProductCard } from '@/components/student/ProductCard'
 import { MyMagazinesSection } from '@/components/student/MyMagazinesSection'
@@ -100,6 +101,17 @@ export default function StudentDashboard() {
     if (!userId) return
     listarMinhasColunas().then(setColunasAssistidas)
   }, [userId])
+
+  // Área de mentorias do Hub (view=mentorias): MESMOS cards da página pública
+  // /mentorias (MentoriaComInteresse) — sem vaga, selo "Novas datas em breve"
+  // + botão "Tenho interesse nesta mentoria"; com vaga, "Ver horários" abre o
+  // calendário de reserva na página pública /mentorias?mentoria={id}.
+  const abrirMentoriaDetalhe = useCallback(
+    (id: string) => {
+      navigate(`/mentorias?mentoria=${encodeURIComponent(id)}`)
+    },
+    [navigate],
+  )
 
   const isLiveVisible = (l: LiveSession) => {
     if (l.status === 'live') return true
@@ -534,7 +546,14 @@ export default function StudentDashboard() {
                 )}
               </div>
             )}
-            {view === 'mentorias' && <MentorshipList mentorships={mentorships} />}
+            {view === 'mentorias' && (
+              <MentoriasListagem
+                mentorships={mentorships}
+                temDesconto={hub.temDescontoMentoria}
+                onAbrir={abrirMentoriaDetalhe}
+                ocultarTitulo
+              />
+            )}
           </div>
         )}
       </main>

@@ -13,6 +13,7 @@ import pb from '@/lib/pocketbase/client'
 import { extrairMensagemErro } from '@/services/mentorias-admin'
 import MentorDadosTab from '@/components/admin/MentorDadosTab'
 import MentorDisponibilidadeTab from '@/components/admin/MentorDisponibilidadeTab'
+import InteressadosTab from '@/components/admin/InteressadosTab'
 import type { Mentor, Mentorship } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -158,10 +159,11 @@ export default function MentorUnico({ mentorId }: Props) {
       </Card>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
+        <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="mentor">Mentor</TabsTrigger>
           <TabsTrigger value="sessao">Sessão</TabsTrigger>
           <TabsTrigger value="disponibilidade">Disponibilidade</TabsTrigger>
+          <TabsTrigger value="interessados">Interessados</TabsTrigger>
         </TabsList>
 
         <TabsContent value="mentor" className="mt-4">
@@ -187,6 +189,10 @@ export default function MentorUnico({ mentorId }: Props) {
 
         <TabsContent value="disponibilidade" className="mt-4">
           <MentorDisponibilidadeTab mentorId={mentor.id} mentoria={mentoria} />
+        </TabsContent>
+
+        <TabsContent value="interessados" className="mt-4">
+          <InteressadosTab mentoriaId={mentoria?.id || null} mentoriaTitulo={mentoria?.title} />
         </TabsContent>
       </Tabs>
     </div>

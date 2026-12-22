@@ -4,15 +4,19 @@
 // botão amarelo "Tenho interesse nesta mentoria"). O card NUNCA é escondido:
 // mentoria ativa aparece sempre. Compartilhado pela listagem pública (/mentorias)
 // e pela área de mentorias do Hub (/plataforma, view=mentorias).
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowRight, CalendarClock, Check } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowRight, CalendarClock, Check, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Mentorship } from '@/types'
-import { useMentorshipVaga, type VagaFase } from '@/hooks/use-mentorship-vaga'
+import { useMentorshipVaga } from '@/hooks/use-mentorship-vaga'
 import { registrarInteresse } from '@/services/mentorship-interesse'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
 import { InteresseModal } from '@/components/mentorias/InteresseModal'
+import pb from '@/lib/pocketbase/client'
+import { stripHtml } from '@/lib/utils'
+import { mentorshipDiscountedPrice } from '@/lib/plan-access'
+import { formatBRL } from '@/lib/pricing'
 
 /** Chave local para "interesse já enviado nesta máquina": o backend dedupea
  * por e-mail, mas o visitante não pode enviar de novo a cada clique. */
@@ -38,27 +42,39 @@ function marcarRegistradoLocal(mentorshipId: string) {
   }
 }
 
-export function formatarDataHora(iso: string): string {
-  if (!iso) return '—'
+const safeFileUrl = (record: unknown, filename?: string): string => {
+  if (!filename || !record) return ''
   try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    return pb.files.getUrl(record as { id: string; collectionId: string }, filename)
   } catch {
-    return '—'
+    return ''
   }
 }
+
+/** 1ª linha do tema (descrição) do card — texto curto, sem HTML. */
+const temaCurto = (m: Mentorship): string => {
+  const texto = stripHtml(m.description || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return texto.split(/(?:\.|·|—)\s/)[0] || texto
+}
+
+const MSG_SUCESSO = 'Pronto! Avisaremos você assim que abrirem novas datas.'
 
 interface MentoriaComInteresseProps {
   mentoria: Mentorship
   temDesconto: boolean
   onAbrir: (id: string) => void
+  /** Avisa o pai que a consulta de vaga terminou (com ou sem horário livre),
+   * para o bloco grande "Novas datas em breve" saber quando aparecer. */
+  onResolved?: (temVaga: boolean) => void
 }
 
 export function MentoriaComInteresse({
   mentoria,
   temDesconto,
   onAbrir,
+  onResolved,
 }: MentoriaComInteresseProps) {
   const fase = useMentorshipVaga(mentoria.id)
   const { user } = useAuth()
@@ -67,6 +83,16 @@ export function MentoriaComInteresse({
   const [enviando, setEnviando] = useState(false)
   const [registrado, setRegistrado] = useState(false)
   const [temInteresseSalvo, setTemInteresseSalvo] = useState(false)
+
+  const onResolvedRef = useRef(onResolved)
+  onResolvedRef.current = onResolved
+  const resolvedRef = useRef(false)
+  useEffect(() => {
+    if (fase !== 'carregando' && !resolvedRef.current) {
+      resolvedRef.current = true
+      onResolvedRef.current?.(fase === 'com-vaga')
+    }
+  }, [fase])
 
   useEffect(() => {
     setTemInteresseSalvo(jaRegistradoLocal(mentoria.id))
@@ -79,8 +105,11 @@ export function MentoriaComInteresse({
         await registrarInteresse(mentoria.id, dados)
         marcarRegistradoLocal(mentoria.id)
         setRegistrado(true)
+        toast({ title: MSG_SUCESSO })
+      } catch (err) {
         toast({
-          title: 'Pronto! Avisaremos você assim que abrirem novas datas.',
+          title: err instanceof Error ? err.message : 'Erro inesperado. Tente novamente.',
+          variant: 'destructive',
         })
       } finally {
         setEnviando(false)
@@ -121,10 +150,10 @@ export function MentoriaComInteresse({
           onSent={() => {
             marcarRegistradoLocal(mentoria.id)
             setRegistrado(true)
-            toast({ title: 'Pronto! Avisaremos você assim que abrirem novas datas.' })
+            toast({ title: MSG_SUCESSO })
           }}
         />
-        }
+      )}
     </>
   )
 }
@@ -251,5 +280,3 @@ function MentoriaCardComInteresse({
     </div>
   )
 }
-
-export type { VagaFase }

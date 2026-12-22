@@ -6,8 +6,13 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Quiz, QuizQuestion } from '@/types'
-import { getQuizQuestions, createQuizQuestion, deleteQuizQuestion } from '@/services/curriculum'
-import { Trash2, Plus } from 'lucide-react'
+import {
+  getQuizQuestions,
+  createQuizQuestion,
+  updateQuizQuestion,
+  deleteQuizQuestion,
+} from '@/services/curriculum'
+import { Trash2, Plus, Pencil } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 
 interface Props {
@@ -18,6 +23,7 @@ interface Props {
 export function QuizQuestionsModal({ quiz, onClose }: Props) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([])
   const [isAdding, setIsAdding] = useState(false)
+  const [editing, setEditing] = useState<QuizQuestion | null>(null)
   const { toast } = useToast()
 
   const load = async () => {
@@ -35,6 +41,7 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
     if (quiz) {
       load()
       setIsAdding(false)
+      setEditing(null)
     }
   }, [quiz])
 
@@ -50,19 +57,24 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
       fd.get('opt_3') as string,
     ]
     const correct_option = fd.get('correct_option') as string
+    const explanation = ((fd.get('explanation') as string) || '').trim()
 
     try {
-      await createQuizQuestion({
-        quiz: quiz.id,
-        question,
-        options,
-        correct_option,
-      })
-      toast({ title: 'Pergunta adicionada com sucesso' })
-      setIsAdding(false)
+      if (editing) {
+        await updateQuizQuestion(editing.id, { question, options, correct_option, explanation })
+        toast({ title: 'Pergunta atualizada com sucesso' })
+        setEditing(null)
+      } else {
+        await createQuizQuestion({ quiz: quiz.id, question, options, correct_option, explanation })
+        toast({ title: 'Pergunta adicionada com sucesso' })
+        setIsAdding(false)
+      }
       load()
     } catch {
-      toast({ title: 'Erro ao adicionar pergunta', variant: 'destructive' })
+      toast({
+        title: editing ? 'Erro ao atualizar pergunta' : 'Erro ao adicionar pergunta',
+        variant: 'destructive',
+      })
     }
   }
 
@@ -83,7 +95,7 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
           <DialogTitle>Gerenciar Perguntas: {quiz?.title}</DialogTitle>
         </DialogHeader>
 
-        {!isAdding ? (
+        {!isAdding && !editing ? (
           <div className="space-y-6 pt-2">
             <div className="flex justify-end">
               <Button onClick={() => setIsAdding(true)}>
@@ -113,14 +125,33 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
                       )
                     })}
                   </ul>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute top-3 right-3 text-red-500 hover:bg-red-100"
-                    onClick={() => remove(q.id)}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {q.explanation ? (
+                    <p className="mt-3 text-sm text-slate-500 border-t border-slate-200 pt-3">
+                      <span className="font-medium">Comentário:</span> {q.explanation}
+                    </p>
+                  ) : null}
+                  <div className="absolute top-3 right-3 flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-slate-500 hover:bg-slate-200"
+                      aria-label={`Editar pergunta ${idx + 1}`}
+                      title="Editar pergunta"
+                      onClick={() => setEditing(q)}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-red-500 hover:bg-red-100"
+                      aria-label={`Excluir pergunta ${idx + 1}`}
+                      title="Excluir pergunta"
+                      onClick={() => remove(q.id)}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               ))}
               {questions.length === 0 && (
@@ -131,17 +162,30 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-6 pt-2">
+          <form
+            key={editing ? `edit_${editing.id}` : 'new'}
+            onSubmit={handleSubmit}
+            className="space-y-6 pt-2"
+          >
             <div>
               <Label>Texto da Pergunta *</Label>
-              <Textarea name="question" required className="mt-1 h-24" />
+              <Textarea
+                name="question"
+                required
+                defaultValue={editing?.question || ''}
+                className="mt-1 h-24"
+              />
             </div>
             <div className="space-y-4">
               <Label>Opções e Resposta Correta *</Label>
               <p className="text-xs text-slate-500 mb-2">
                 Preencha as opções e selecione a correta.
               </p>
-              <RadioGroup defaultValue="0" name="correct_option" className="space-y-3">
+              <RadioGroup
+                defaultValue={editing?.correct_option || '0'}
+                name="correct_option"
+                className="space-y-3"
+              >
                 {[0, 1, 2, 3].map((i) => (
                   <div
                     key={i}
@@ -154,6 +198,7 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
                     <Input
                       name={`opt_${i}`}
                       required
+                      defaultValue={editing?.options?.[i] || ''}
                       placeholder={`Digite a opção ${String.fromCharCode(65 + i)}`}
                       className="flex-1 bg-white"
                     />
@@ -161,8 +206,24 @@ export function QuizQuestionsModal({ quiz, onClose }: Props) {
                 ))}
               </RadioGroup>
             </div>
+            <div>
+              <Label htmlFor="quiz-explanation">Comentário da resposta (opcional)</Label>
+              <p className="text-xs text-slate-500 mt-0.5 mb-2">
+                Aparece para o aluno somente depois que ele envia o quiz, junto da correção.
+              </p>
+              <Textarea
+                id="quiz-explanation"
+                name="explanation"
+                defaultValue={editing?.explanation || ''}
+                className="h-20"
+              />
+            </div>
             <div className="flex justify-end gap-3 pt-4 border-t">
-              <Button type="button" variant="ghost" onClick={() => setIsAdding(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => (editing ? setEditing(null) : setIsAdding(false))}
+              >
                 Cancelar
               </Button>
               <Button type="submit">Salvar Pergunta</Button>

@@ -103,6 +103,7 @@ export interface QuizQuestion extends RecordModel {
   question: string
   options: string[]
   correct_option: string
+  explanation?: string
 }
 
 export interface Magazine extends RecordModel {

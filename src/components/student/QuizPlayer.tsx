@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Quiz, QuizQuestion } from '@/types'
 import { getQuizQuestions } from '@/services/curriculum'
+import { getQuizExplanations } from '@/services/quiz-explanations'
 import { Button } from '@/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,7 @@ import { CheckCircle2, XCircle, RotateCcw, Medal } from 'lucide-react'
 
 export function QuizPlayer({ quiz }: { quiz: Quiz }) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([])
+  const [explanations, setExplanations] = useState<Record<string, string>>({})
   const [currentIndex, setCurrentIndex] = useState(0)
   const [selectedOption, setSelectedOption] = useState<string>('')
   const [showFeedback, setShowFeedback] = useState(false)
@@ -27,6 +29,7 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
         setShowFeedback(false)
         setScore(0)
         setFinished(false)
+        setExplanations({})
         setLoading(false)
       }
     })
@@ -34,6 +37,19 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
       mounted = false
     }
   }, [quiz.id])
+
+  // O comentário da resposta só é buscado DEPOIS do primeiro envio — nunca
+  // antes (a leitura da coleção nem traz o campo para não-admin: ver
+  // quiz_explanation_guard.js).
+  const loadExplanations = async () => {
+    if (Object.keys(explanations).length > 0) return
+    try {
+      const map = await getQuizExplanations(quiz.id)
+      setExplanations(map)
+    } catch {
+      // sem comentários disponíveis — segue sem o bloco
+    }
+  }
 
   if (loading)
     return <div className="p-8 text-center text-muted-foreground">Carregando quiz...</div>
@@ -49,7 +65,7 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
     const passed = percentage >= 70
 
     return (
-      <div className="bg-card text-card-foreground p-8 md:p-12 rounded-[28px] border border-border text-center flex flex-col items-center animate-fade-in-up">
+      <div className="bg-card text-card-foreground p-6 md:p-12 rounded-[28px] border border-border text-center flex flex-col items-center animate-fade-in-up">
         <div
           className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 ${
             passed
@@ -81,9 +97,11 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
   }
 
   const q = questions[currentIndex]
+  const feedbackGiven = showFeedback
+  const comment = feedbackGiven ? explanations[q.id] : undefined
 
   return (
-    <div className="bg-card text-card-foreground p-6 md:p-10 rounded-[28px] border border-border space-y-8 animate-fade-in">
+    <div className="bg-card text-card-foreground p-4 md:p-10 rounded-[28px] border border-border space-y-6 md:space-y-8 animate-fade-in">
       <div>
         <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">{quiz.title}</h2>
         <div className="flex items-center gap-4 text-sm font-medium text-muted-foreground">
@@ -146,10 +164,20 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
         })}
       </RadioGroup>
 
-      <div className="pt-6 border-t border-border flex justify-end">
+      {feedbackGiven && comment && (
+        <div className="rounded-[18px] border border-border bg-muted/40 p-4 md:p-5 text-sm md:text-base text-muted-foreground leading-relaxed">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground/80 mb-1">
+            Comentário
+          </p>
+          <p>{comment}</p>
+        </div>
+      )}
+
+      <div className="pt-4 md:pt-6 border-t border-border flex justify-end">
         {!showFeedback ? (
           <Button
             onClick={() => {
+              loadExplanations()
               setShowFeedback(true)
               if (selectedOption === q.correct_option) setScore((s) => s + 1)
             }}

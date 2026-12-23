@@ -47,6 +47,8 @@ import StudentSimulados from './pages/student/Simulados'
 import SubmeterArtigo from './pages/student/SubmeterArtigo'
 import MagazineReader from './pages/student/MagazineReader'
 import CertificateIssued from './pages/student/CertificateIssued'
+import CertificadoPage from './pages/student/CertificadoPage'
+import MeusCertificados from './pages/student/MeusCertificados'
 import MinhasMentorias from './pages/student/MinhasMentorias'
 import MinhaAgendaMentor from './pages/student/MinhaAgendaMentor'
 import PainelMentoriasAdmin from './pages/admin/PainelMentorias'
@@ -162,7 +164,8 @@ const App = () => (
               <Route path="/plataforma/minha-coluna/artigo/:id" element={<ColumnArticleEditor />} />
               <Route path="/plataforma/simulados" element={<StudentSimulados />} />
               <Route path="/plataforma/revista/:id" element={<MagazineReader />} />
-              <Route path="/plataforma/certificados/:id" element={<CertificateIssued />} />
+              <Route path="/plataforma/certificados/:id" element={<CertificadoPage />} />
+              <Route path="/plataforma/meus-certificados" element={<MeusCertificados />} />
               <Route path="/plataforma/minhas-mentorias" element={<MinhasMentorias />} />
               <Route path="/plataforma/agenda-mentor" element={<MinhaAgendaMentor />} />
               <Route path="/plataforma/agora" element={<Navigate to="/plataforma" replace />} />

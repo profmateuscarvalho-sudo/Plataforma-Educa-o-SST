@@ -22,6 +22,7 @@ import { CalendarioMentoria } from '@/components/mentorias/CalendarioMentoria'
 import { HubAgendaCard } from '@/components/hub/HubAgendaCard'
 import { ProductCard } from '@/components/student/ProductCard'
 import { MyMagazinesSection } from '@/components/student/MyMagazinesSection'
+import { MeusCertificadosSection } from '@/components/student/MeusCertificadosSection'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, BookX, Calendar, Newspaper } from 'lucide-react'
 import {
@@ -375,6 +376,8 @@ export default function StudentDashboard() {
                   userId={user.id}
                   hide={user.role === 'admin' || hub.tier === 'prata' || hub.tier === 'ouro'}
                 />
+
+                <MeusCertificadosSection userId={user.id} />
               </div>
 
               {muralItens.length > 0 && <HubMural itens={muralItens} />}

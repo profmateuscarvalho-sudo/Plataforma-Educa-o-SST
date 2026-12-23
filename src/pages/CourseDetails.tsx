@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,6 +10,7 @@ import {
   BarChart3,
   Layers,
   ChevronDown,
+  Sparkles,
 } from 'lucide-react'
 import { CheckoutModal } from '@/components/CheckoutModal'
 import { LeadForm } from '@/components/LeadForm'
@@ -51,6 +52,10 @@ export default function CourseDetails() {
   const { canAccessCourse, loading: accessLoading } = useStudentAccess()
   const emBreve = course?.coming_soon === true
   const courseLocked = !!course && !accessLoading && !canAccessCourse(course)
+  // Prata libera TODOS os cursos pagos (plan-access.canAccessCourse → tierAllows(tier,'prata'));
+  // caixinha do Prata só para curso pago liberado (is_free e coming_soon ficam de fora).
+  const prataInclui = !!course && !emBreve && !course.is_free
+  const temAcesso = !!course && !accessLoading && !emBreve && canAccessCourse(course)
 
   useEffect(() => {
     if (!id) return
@@ -128,6 +133,16 @@ export default function CourseDetails() {
       onClick={() => setIsCheckoutOpen(true)}
     >
       Comprar Curso
+    </Button>
+  )
+
+  const acessar = (
+    <Button
+      asChild
+      size="lg"
+      className="w-full h-14 text-lg font-bold shadow-lg shadow-primary/20 rounded-full bg-[#173F33] hover:bg-[#173F33]/90 text-[#F4F1E8]"
+    >
+      <Link to={`/plataforma/curso/${course.id}`}>Acessar curso</Link>
     </Button>
   )
 
@@ -231,7 +246,27 @@ export default function CourseDetails() {
                         </p>
                       </div>
                     )}
-                    {comprar}
+                    {temAcesso ? acessar : comprar}
+                    {prataInclui && (
+                      <div className="mt-4 rounded-xl border border-[#F1E7D2] bg-[#FDF6E3] p-4 flex items-start gap-3">
+                        <Sparkles
+                          className="w-5 h-5 shrink-0 mt-0.5 text-[#8A6D1F]"
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm leading-relaxed text-[#3D3A33]">
+                            Este curso está incluso no Plano Prata. Assinantes Prata e Ouro assistem
+                            sem custo adicional.
+                          </p>
+                          <Link
+                            to="/assinar"
+                            className="inline-flex items-center mt-1 text-sm font-bold text-[#173F33] underline underline-offset-4 hover:text-[#0F2C23] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#173F33]"
+                          >
+                            Conhecer o Plano Prata →
+                          </Link>
+                        </div>
+                      </div>
+                    )}
                     <p className="text-xs text-center text-[#7F7869] mt-3">
                       Acesso imediato após confirmação do pagamento. Garantia de 7 dias.
                     </p>
@@ -357,15 +392,7 @@ export default function CourseDetails() {
                 {brl.format(course.price || 0)} · Acesso pelo Plano Prata
               </p>
             )}
-            <div className="mt-7 max-w-xs mx-auto">
-              <Button
-                size="lg"
-                className="w-full h-14 text-lg font-bold rounded-full bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none"
-                onClick={() => setIsCheckoutOpen(true)}
-              >
-                Comprar Curso
-              </Button>
-            </div>
+            <div className="mt-7 max-w-xs mx-auto">{temAcesso ? acessar : comprar}</div>
           </div>
         </section>
       )}
@@ -385,13 +412,23 @@ export default function CourseDetails() {
                 {course.is_free ? 'Gratuito' : brl.format(course.price || 0)}
               </p>
             </div>
-            <Button
-              size="lg"
-              className="h-12 px-6 font-bold rounded-full bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none shrink-0"
-              onClick={() => setIsCheckoutOpen(true)}
-            >
-              Comprar Curso
-            </Button>
+            {temAcesso ? (
+              <Button
+                asChild
+                size="lg"
+                className="h-12 px-6 font-bold rounded-full bg-[#173F33] hover:bg-[#173F33]/90 text-[#F4F1E8] shadow-none shrink-0"
+              >
+                <Link to={`/plataforma/curso/${course.id}`}>Acessar curso</Link>
+              </Button>
+            ) : (
+              <Button
+                size="lg"
+                className="h-12 px-6 font-bold rounded-full bg-[#FDBE2D] hover:bg-[#e0a724] text-[#1C1B18] shadow-none shrink-0"
+                onClick={() => setIsCheckoutOpen(true)}
+              >
+                Comprar Curso
+              </Button>
+            )}
           </div>
         </div>
       )}

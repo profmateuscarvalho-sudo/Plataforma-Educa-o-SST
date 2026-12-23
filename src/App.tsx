@@ -56,6 +56,7 @@ import PainelMentoriasAdmin from './pages/admin/PainelMentorias'
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminAccessDashboard from './pages/admin/AccessDashboard'
 import AdminCourses from './pages/admin/Courses'
+import AdminCertificados from './pages/admin/Certificados'
 import AdminCourseBuilder from './pages/admin/CourseBuilder'
 import AdminMagazines from './pages/admin/Magazines'
 import AdminVendas from './pages/admin/Vendas'
@@ -188,6 +189,7 @@ const App = () => (
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/acessos" element={<AdminAccessDashboard />} />
               <Route path="/admin/cursos" element={<AdminCourses />} />
+              <Route path="/admin/certificados" element={<AdminCertificados />} />
               <Route path="/admin/cursos/:id" element={<AdminCourseBuilder />} />
               <Route path="/admin/alunos" element={<AdminStudents />} />
               <Route path="/admin/mentorias" element={<AdminMentorships />} />

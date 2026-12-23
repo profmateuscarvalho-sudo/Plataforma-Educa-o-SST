@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Plus, Trash2, Edit, UserRound } from 'lucide-react'
+import { Plus, Trash2, Edit, UserRound, PenLine } from 'lucide-react'
 import {
   getInstructors,
   createInstructor,
@@ -27,6 +27,7 @@ import { validateFile } from '@/lib/file-validation'
 import pb from '@/lib/pocketbase/client'
 import { useRealtime } from '@/hooks/use-realtime'
 import { isRichTextEmpty } from '@/lib/utils'
+import { InstructorSignatureDialog } from '@/components/admin/InstructorSignatureDialog'
 
 const PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const PHOTO_MAX_MB = 10
@@ -36,6 +37,7 @@ export function InstructorManager() {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Instructor | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [assinaturaDe, setAssinaturaDe] = useState<Instructor | null>(null)
 
   const load = () => getInstructors().then(setInstructors).catch(console.error)
   useEffect(() => {
@@ -157,6 +159,15 @@ export function InstructorManager() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      title="Assinatura (certificados)"
+                      aria-label={`Assinatura de ${m.name}`}
+                      onClick={() => setAssinaturaDe(m)}
+                    >
+                      <PenLine className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       className="text-red-600"
                       onClick={() => handleDelete(m.id)}
                     >
@@ -228,6 +239,15 @@ export function InstructorManager() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <InstructorSignatureDialog
+        instructor={assinaturaDe}
+        open={!!assinaturaDe}
+        onOpenChange={(v) => {
+          if (!v) setAssinaturaDe(null)
+        }}
+        onSaved={load}
+      />
     </div>
   )
 }

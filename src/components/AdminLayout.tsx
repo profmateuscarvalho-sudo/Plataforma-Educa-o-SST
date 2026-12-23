@@ -73,6 +73,7 @@ const sections: MenuSection[] = [
       { label: 'Vendas', icon: BookOpen, path: '/admin/vendas' },
       { label: 'Cupons e Vouchers', icon: TicketPercent, path: '/admin/cupons' },
       { label: 'Empresas parceiras', icon: Building2, path: '/admin/empresas' },
+      { label: 'Certificados', icon: Award, path: '/admin/certificados' },
       { label: 'Leads', icon: Users, path: '/admin/leads' },
     ],
   },

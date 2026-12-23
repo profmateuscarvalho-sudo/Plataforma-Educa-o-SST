@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T15:09:47.600Z",
+  "generatedAt": "2026-12-23T15:47:51.261Z",
   "collections": [
     {
       "name": "users",
@@ -6005,8 +6005,8 @@
       "name": "certificates",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != \"\" && user = @request.auth.id",
-        "view": "@request.auth.id != \"\" && user = @request.auth.id",
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || user = @request.auth.id)",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || user = @request.auth.id)",
         "create": null,
         "update": "@request.auth.id != \"\" && @request.auth.role = \"admin\"",
         "delete": "@request.auth.id != \"\" && @request.auth.role = \"admin\""

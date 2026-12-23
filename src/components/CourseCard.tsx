@@ -18,8 +18,6 @@ export function CourseCard({ course }: { course: Course }) {
     ? pb.files.getUrl(course, course.thumbnail)
     : 'https://img.usecurling.com/p/600/400?q=education&color=green'
 
-  const planBadgeText = course.is_free ? 'Plano Free' : 'Plano Prata'
-
   return (
     <div
       className={`bg-white rounded-[28px] border border-[#E4DED1] overflow-hidden flex flex-col h-full hover:shadow-lg transition-all duration-300 group ${
@@ -42,13 +40,14 @@ export function CourseCard({ course }: { course: Course }) {
               {course.category}
             </span>
           )}
-          {!emBreve && (
-            <span
-              className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shadow-sm ${
-                course.is_free ? 'bg-[#FDBE2D] text-[#1C1B18]' : 'bg-[#173F33] text-[#F4F1E8]'
-              }`}
-            >
-              {planBadgeText}
+          {!emBreve && !course.is_free && (
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shadow-sm bg-[#173F33] text-[#F4F1E8]">
+              Incluso no Plano Prata
+            </span>
+          )}
+          {!emBreve && course.is_free && (
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shadow-sm bg-[#FDBE2D] text-[#1C1B18]">
+              Plano Free
             </span>
           )}
           {emBreve && <EmBreveBadge />}

@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Quiz, QuizQuestion } from '@/types'
 import { getQuizQuestions } from '@/services/curriculum'
 import { getQuizExplanations } from '@/services/quiz-explanations'
+import { createQuizAttempt } from '@/lib/quiz-attempts'
 import { Button } from '@/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
@@ -50,6 +51,20 @@ export function QuizPlayer({ quiz }: { quiz: Quiz }) {
       // sem comentários disponíveis — segue sem o bloco
     }
   }
+
+  // PASSO 2A — grava a tentativa em quiz_attempts no mesmo momento em que o
+  // resultado "Você acertou X de Y" aparece. Falha é silenciosa: não trava a
+  // tela nem exibe toast (o card do certificado reflete na próxima carga).
+  // Hooks ANTES de qualquer return — ordem invariável entre renders.
+  const attemptRecorded = useRef(false)
+  useEffect(() => {
+    if (!finished || attemptRecorded.current || questions.length === 0) return
+    attemptRecorded.current = true
+    createQuizAttempt(quiz.id, score, questions.length)
+  }, [finished, quiz.id, score, questions.length])
+  useEffect(() => {
+    if (!finished) attemptRecorded.current = false
+  }, [finished])
 
   if (loading)
     return <div className="p-8 text-center text-muted-foreground">Carregando quiz...</div>

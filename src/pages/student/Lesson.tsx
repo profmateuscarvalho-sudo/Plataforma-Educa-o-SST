@@ -17,6 +17,7 @@ import { formatBRL } from '@/lib/pricing'
 import { getErrorMessage } from '@/lib/form-errors'
 import { toast } from '@/hooks/use-toast'
 import { EmBreveBadge, InstructorAboutBlocks } from '@/components/course/CourseInstructors'
+import { CertificateCard } from '@/components/student/CertificateCard'
 import {
   Accordion,
   AccordionContent,
@@ -474,6 +475,9 @@ export default function CourseLesson() {
             {allLessons.filter((l) => completed.has(l.id)).length}/{allLessons.length} aulas
             concluídas
           </p>
+
+          {/* PASSO 2A — card Certificado (rota logada; some se a rota falhar) */}
+          {cursoLiberado && course && <CertificateCard courseId={course.id} />}
 
           {!cursoLiberado && (
             <div className="p-4 rounded-lg border border-primary/30 bg-primary/5 space-y-3">

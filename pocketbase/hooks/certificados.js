@@ -19,7 +19,9 @@
 // Padrões do projeto: sem imports; lógica INLINE nos callbacks (JSVM);
 // findRecordsByFilter (findFirst lança "sql: no rows"); filtro sem texto
 // acentuado; contagem com findRecordsByFilter + loop em memória (nunca
-// newQuery COUNT/SUM).
+// newQuery COUNT/SUM); middleware de autenticação SEMPRE $apis.requireAuth()
+// (a string 'auth' derruba a rota com "ReferenceError: auth is not
+// defined"); erros internos devolvem 500 com a mensagem REAL em error.
 // ---------------------------------------------------------------------------
 
 routerAdd(
@@ -84,46 +86,71 @@ routerAdd(
     var avaliacoesTotal = 0
     var avaliacoesFeitas = 0
 
-    var modulos = $app.findRecordsByFilter('modules', 'course = {:c}', 'order', 500, 0, {
-      c: courseId,
-    })
+    var modulos = []
+    try {
+      modulos = $app.findRecordsByFilter('modules', 'course = {:c}', 'order', 500, 0, {
+        c: courseId,
+      })
+    } catch (errM) {
+      return e.json(500, { error: 'modules: ' + (errM && errM.message ? errM.message : errM) })
+    }
 
     // IDs de aulas por módulo (busca por módulo, compara em memória).
     var idsAulas = []
     for (var m = 0; m < modulos.length; m++) {
-      var aulas = $app.findRecordsByFilter('lessons', 'module = {:m}', 'order', 500, 0, {
-        m: modulos[m].id,
-      })
-      for (var a = 0; a < aulas.length; a++) idsAulas.push(aulas[a].id)
+      try {
+        var aulas = $app.findRecordsByFilter('lessons', 'module = {:m}', 'order', 500, 0, {
+          m: modulos[m].id,
+        })
+        for (var a = 0; a < aulas.length; a++) idsAulas.push(aulas[a].id)
+      } catch (errL) {
+        return e.json(500, { error: 'lessons: ' + (errL && errL.message ? errL.message : errL) })
+      }
     }
     aulasTotal = idsAulas.length
 
-    var comps = $app.findRecordsByFilter('lesson_completions', 'user = {:u}', '', 2000, 0, {
-      u: auth.id,
-    })
-    var idsConcluidas = {}
-    for (var c = 0; c < comps.length; c++) idsConcluidas[comps[c].getString('lesson')] = 1
-    for (var ia = 0; ia < aulasTotal; ia++) {
-      if (idsConcluidas[idsAulas[ia]]) aulasConcluidas++
+    try {
+      var comps = $app.findRecordsByFilter('lesson_completions', 'user = {:u}', '', 2000, 0, {
+        u: auth.id,
+      })
+      var idsConcluidas = {}
+      for (var c = 0; c < comps.length; c++) idsConcluidas[comps[c].getString('lesson')] = 1
+      for (var ia = 0; ia < aulasTotal; ia++) {
+        if (idsConcluidas[idsAulas[ia]]) aulasConcluidas++
+      }
+    } catch (errP) {
+      return e.json(500, {
+        error: 'lesson_completions: ' + (errP && errP.message ? errP.message : errP),
+      })
     }
 
     // Quizzes do curso: quizzes cujo módulo pertence ao curso.
     var quizzesCurso = []
     for (var mq = 0; mq < modulos.length; mq++) {
-      var qs = $app.findRecordsByFilter('quizzes', 'module = {:m}', 'order', 100, 0, {
-        m: modulos[mq].id,
-      })
-      for (var q = 0; q < qs.length; q++) quizzesCurso.push(qs[q].id)
+      try {
+        var qs = $app.findRecordsByFilter('quizzes', 'module = {:m}', 'order', 100, 0, {
+          m: modulos[mq].id,
+        })
+        for (var q = 0; q < qs.length; q++) quizzesCurso.push(qs[q].id)
+      } catch (errQ) {
+        return e.json(500, { error: 'quizzes: ' + (errQ && errQ.message ? errQ.message : errQ) })
+      }
     }
     avaliacoesTotal = quizzesCurso.length
 
-    var tentativas = $app.findRecordsByFilter('quiz_attempts', 'user = {:u}', '', 2000, 0, {
-      u: auth.id,
-    })
-    var quizzesFeitos = {}
-    for (var t = 0; t < tentativas.length; t++) quizzesFeitos[tentativas[t].getString('quiz')] = 1
-    for (var qf = 0; qf < quizzesCurso.length; qf++) {
-      if (quizzesFeitos[quizzesCurso[qf]]) avaliacoesFeitas++
+    try {
+      var tentativas = $app.findRecordsByFilter('quiz_attempts', 'user = {:u}', '', 2000, 0, {
+        u: auth.id,
+      })
+      var quizzesFeitos = {}
+      for (var t = 0; t < tentativas.length; t++) quizzesFeitos[tentativas[t].getString('quiz')] = 1
+      for (var qf = 0; qf < quizzesCurso.length; qf++) {
+        if (quizzesFeitos[quizzesCurso[qf]]) avaliacoesFeitas++
+      }
+    } catch (errT) {
+      return e.json(500, {
+        error: 'quiz_attempts: ' + (errT && errT.message ? errT.message : errT),
+      })
     }
 
     var apto =
@@ -155,7 +182,7 @@ routerAdd(
       certificado_id: certId,
     })
   },
-  'auth',
+  $apis.requireAuth(),
 )
 
 routerAdd(
@@ -390,7 +417,11 @@ routerAdd(
         '[certificados] falha ao salvar: ' +
           (errSave && errSave.message ? errSave.message : errSave),
       )
-      return e.json(500, { error: 'Falha ao emitir o certificado. Tente novamente.' })
+      return e.json(500, {
+        error:
+          'Falha ao emitir o certificado: ' +
+          (errSave && errSave.message ? errSave.message : errSave),
+      })
     }
 
     // ---------- E-mail Brevo (falha NÃO bloqueia) ----------
@@ -475,5 +506,5 @@ routerAdd(
       email_enviado: emailOk,
     })
   },
-  'auth',
+  $apis.requireAuth(),
 )

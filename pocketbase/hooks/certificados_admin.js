@@ -1,11 +1,13 @@
 // ---------------------------------------------------------------------------
 // certificados_admin.js — emissão do CERTIFICADO pelo ADMIN em nome do aluno.
 //
-//   GET  /backend/v1/admin/certificados/alunos?course=   (só admin)
+//   GET  /backend/v1/admin/certificados/alunos?course=[&email=]   (só admin)
 //        → lista de alunos com ≥ 1 lesson_completion em aulas do curso, com
 //          user_id, name, email, aulas_concluidas/total, avaliacoes_feitas/
 //          total, apto (MESMA regra da rota do aluno) e certificado (id+code
-//          se já existir para o par, senão null).
+//          se já existir para o par, senão null). Com &email=, inclui o
+//          usuário do e-mail MESMO com 0 aulas concluídas (ou 404 se não
+//          existir usuário com esse e-mail).
 //   POST /backend/v1/admin/certificados/emitir  { user_id, course_id,
 //          student_name, cpf, forcar, observacao }   (só admin)
 //        → validações idênticas à rota do aluno (nome ≥ 2 palavras, CPF com o
@@ -201,6 +203,119 @@ routerAdd(
         apto: apto,
         certificado: cert,
       })
+    }
+
+    // ---------- Busca opcional por e-mail (aluno que NÃO marcou aula nenhuma) ----------
+    // Com ?email=, o usuário procurado entra na lista MESMO com 0 aulas
+    // concluídas (o caso de quem "não conseguiu"). E-mail comparado em
+    // memória, sem diferenciar maiúsculas/minúsculas (filtro com texto pode
+    // falhar silenciosamente na JSVM).
+    var emailBusca = String(e.requestInfo().query.email || '')
+      .trim()
+      .toLowerCase()
+    if (emailBusca) {
+      var alunoEmail = null
+      try {
+        var PAGEU = 500
+        for (var offU = 0; offU < 50000; offU += PAGEU) {
+          var loteU = $app.findRecordsByFilter('users', 'id != ""', '', PAGEU, offU)
+          if (loteU.length === 0) break
+          for (var iu = 0; iu < loteU.length; iu++) {
+            var em = String(loteU[iu].getString('email') || '')
+              .trim()
+              .toLowerCase()
+            if (em === emailBusca) {
+              alunoEmail = loteU[iu]
+              break
+            }
+          }
+          if (alunoEmail || loteU.length < PAGEU) break
+        }
+      } catch (errUE) {
+        console.error(
+          '[certificados_admin/alunos] users email: ' +
+            (errUE && errUE.message ? errUE.message : errUE),
+        )
+        return e.json(500, {
+          error: 'users (email): ' + (errUE && errUE.message ? errUE.message : errUE),
+        })
+      }
+      if (!alunoEmail) {
+        return e.json(404, { error: 'Nenhum usuário com esse e-mail' })
+      }
+
+      var uidE = alunoEmail.id
+      // Já listado (tem aulas concluídas no curso): não duplica.
+      var jaNaLista = false
+      for (var jl = 0; jl < lista.length; jl++) {
+        if (lista[jl].user_id === uidE) {
+          jaNaLista = true
+          break
+        }
+      }
+      if (!jaNaLista) {
+        var concluidasE = 0
+        var mapaE = concluidasPorUser[uidE]
+        if (mapaE) {
+          for (var lidE in mapaE) concluidasE++
+        }
+
+        var feitosE = {}
+        try {
+          var tentativasE = $app.findRecordsByFilter('quiz_attempts', 'user = {:u}', '', 2000, 0, {
+            u: uidE,
+          })
+          for (var tE = 0; tE < tentativasE.length; tE++)
+            feitosE[tentativasE[tE].getString('quiz')] = 1
+        } catch (errTE) {
+          console.error(
+            '[certificados_admin/alunos] quiz_attempts ' +
+              uidE +
+              ': ' +
+              (errTE && errTE.message ? errTE.message : errTE),
+          )
+          return e.json(500, {
+            error:
+              'quiz_attempts (' + uidE + '): ' + (errTE && errTE.message ? errTE.message : errTE),
+          })
+        }
+        var feitasE = 0
+        for (var qfE = 0; qfE < quizzesCurso.length; qfE++) {
+          if (feitosE[quizzesCurso[qfE]]) feitasE++
+        }
+        var aptoE =
+          totalAulas > 0 &&
+          concluidasE === totalAulas &&
+          quizzesCurso.length > 0 &&
+          feitasE === quizzesCurso.length
+
+        var certE = null
+        try {
+          var certsE = $app.findRecordsByFilter(
+            'certificates',
+            'user = {:u} && course = {:c}',
+            '-created',
+            1,
+            0,
+            { u: uidE, c: courseId },
+          )
+          if (certsE.length > 0) {
+            certE = { id: certsE[0].id, code: certsE[0].getString('code') }
+          }
+        } catch (_) {}
+
+        lista.push({
+          user_id: uidE,
+          name: String(alunoEmail.getString('name') || ''),
+          email: String(alunoEmail.getString('email') || ''),
+          aulas_concluidas: concluidasE,
+          aulas_total: totalAulas,
+          avaliacoes_feitas: feitasE,
+          avaliacoes_total: quizzesCurso.length,
+          apto: aptoE,
+          certificado: certE,
+        })
+      }
     }
 
     return e.json(200, { alunos: lista })

@@ -38,11 +38,13 @@ export async function getCursosSimples(): Promise<{ id: string; title: string }[
  * Alunos com progresso no curso (rota só-admin). Erros voltam em
  * português na resposta — a tela decide como exibir.
  */
-export async function getAlunosCertificado(courseId: string): Promise<AlunoCertificadoItem[]> {
-  const res = await pb.send<{ alunos: AlunoCertificadoItem[] }>(
-    `/backend/v1/admin/certificados/alunos?course=${encodeURIComponent(courseId)}`,
-    { method: 'GET' },
-  )
+export async function getAlunosCertificado(
+  courseId: string,
+  email?: string,
+): Promise<AlunoCertificadoItem[]> {
+  let url = `/backend/v1/admin/certificados/alunos?course=${encodeURIComponent(courseId)}`
+  if (email && email.trim()) url += `&email=${encodeURIComponent(email.trim())}`
+  const res = await pb.send<{ alunos: AlunoCertificadoItem[] }>(url, { method: 'GET' })
   return res?.alunos || []
 }
 

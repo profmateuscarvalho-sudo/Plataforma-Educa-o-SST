@@ -5,6 +5,7 @@
 // /backend/v1/admin/certificados/emitir; erros do servidor em toast.
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ClientResponseError } from 'pocketbase'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -57,6 +58,13 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
   const [erroAlunos, setErroAlunos] = useState('')
   const [busca, setBusca] = useState('')
 
+  // Busca de aluno fora da lista (comprou o curso, mas não marcou aula nenhuma)
+  const [mostrarBuscaEmail, setMostrarBuscaEmail] = useState(false)
+  const [emailBusca, setEmailBusca] = useState('')
+  const [buscandoEmail, setBuscandoEmail] = useState(false)
+  const [erroEmail, setErroEmail] = useState('')
+  const [alunoPorEmail, setAlunoPorEmail] = useState<AlunoCertificadoItem | null>(null)
+
   const [etapa, setEtapa] = useState<Etapa>('curso')
   const [alunoSel, setAlunoSel] = useState<AlunoCertificadoItem | null>(null)
   const [nome, setNome] = useState('')
@@ -78,6 +86,11 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
     setObservacao('')
     setForcar(false)
     setErroAlunos('')
+    setMostrarBuscaEmail(false)
+    setEmailBusca('')
+    setBuscandoEmail(false)
+    setErroEmail('')
+    setAlunoPorEmail(null)
     setLoadingCursos(true)
     getCursosSimples()
       .then(setCursos)
@@ -135,6 +148,33 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
   function voltar() {
     setEtapa('curso')
     setAlunoSel(null)
+  }
+
+  /** Busca o aluno pelo e-mail (mesmo sem NENHUMA aula concluída). */
+  async function buscarPorEmail() {
+    if (!cursoId || buscandoEmail) return
+    const email = emailBusca.trim()
+    if (!email) return
+    setBuscandoEmail(true)
+    setErroEmail('')
+    try {
+      const res = await getAlunosCertificado(cursoId, email)
+      if (res.length === 0) {
+        setAlunoPorEmail(null)
+        setErroEmail('Nenhum usuário com esse e-mail')
+        return
+      }
+      setAlunoPorEmail(res[0])
+    } catch (err) {
+      setAlunoPorEmail(null)
+      if (err instanceof ClientResponseError && err.status === 404) {
+        setErroEmail('Nenhum usuário com esse e-mail')
+      } else {
+        setErroEmail(getErrorMessage(err) || 'Não foi possível buscar o aluno. Tente novamente.')
+      }
+    } finally {
+      setBuscandoEmail(false)
+    }
   }
 
   async function emitir() {
@@ -216,6 +256,10 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
                   onValueChange={(v) => {
                     setCursoId(v)
                     setBusca('')
+                    setMostrarBuscaEmail(false)
+                    setEmailBusca('')
+                    setErroEmail('')
+                    setAlunoPorEmail(null)
                   }}
                 >
                   <SelectTrigger id="emitir-curso">
@@ -264,7 +308,7 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
                 <p role="alert" className="py-4 text-center text-sm text-destructive">
                   {erroAlunos}
                 </p>
-              ) : filtrados.length === 0 ? (
+              ) : filtrados.length === 0 && !alunoPorEmail ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   Nenhum aluno com aulas concluídas neste curso.
                 </p>
@@ -314,7 +358,115 @@ export function EmitirAlunoDialog({ open, onOpenChange, onEmitido }: EmitirAluno
                       </button>
                     </li>
                   ))}
+                  {alunoPorEmail && (
+                    <li key={alunoPorEmail.user_id}>
+                      <button
+                        type="button"
+                        onClick={() => escolherAluno(alunoPorEmail)}
+                        className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-accent/5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4F1E8]">
+                            <User className="h-4 w-4 text-[#5F5A4F]" aria-hidden />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">
+                              {alunoPorEmail.name}
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {alunoPorEmail.email}
+                            </span>
+                            <span className="block text-xs text-muted-foreground mt-0.5">
+                              Aulas {alunoPorEmail.aulas_concluidas}/{alunoPorEmail.aulas_total} ·
+                              Avaliações {alunoPorEmail.avaliacoes_feitas}/
+                              {alunoPorEmail.avaliacoes_total}
+                            </span>
+                          </span>
+                        </span>
+                        {alunoPorEmail.certificado ? (
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 border-sky-300 bg-sky-100 text-sky-800"
+                          >
+                            Já tem certificado
+                          </Badge>
+                        ) : alunoPorEmail.apto ? (
+                          <Badge className="shrink-0 bg-emerald-500 text-white border-transparent hover:bg-emerald-600">
+                            Apto
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 border-amber-300 bg-amber-100 text-amber-800"
+                          >
+                            Não concluiu
+                          </Badge>
+                        )}
+                      </button>
+                    </li>
+                  )}
                 </ul>
+              )}
+
+              {/* Aluno que comprou mas não marcou aula nenhuma não entra na lista padrão */}
+              {cursoId && !loadingAlunos && (
+                <div className="space-y-2">
+                  {!mostrarBuscaEmail ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMostrarBuscaEmail(true)
+                        setErroEmail('')
+                      }}
+                      className="text-sm font-medium text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      Aluno não está na lista? Buscar por e-mail
+                    </button>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        buscarPorEmail()
+                      }}
+                      className="rounded-xl border border-[#E4DED1] bg-[#FAF8F2] p-3"
+                    >
+                      <Label htmlFor="buscar-email" className="text-xs">
+                        E-mail do aluno
+                      </Label>
+                      <div className="mt-1.5 flex gap-2">
+                        <Input
+                          id="buscar-email"
+                          type="email"
+                          value={emailBusca}
+                          onChange={(e) => {
+                            setEmailBusca(e.target.value)
+                            setErroEmail('')
+                          }}
+                          placeholder="aluno@email.com"
+                          autoComplete="off"
+                          className="bg-white"
+                        />
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          disabled={buscandoEmail || !emailBusca.trim()}
+                          className="min-h-[44px] shrink-0"
+                        >
+                          {buscandoEmail ? (
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                          ) : (
+                            'Buscar'
+                          )}
+                        </Button>
+                      </div>
+                      {erroEmail && (
+                        <p role="alert" className="mt-2 text-sm text-amber-800">
+                          {erroEmail}
+                        </p>
+                      )}
+                    </form>
+                  )}
+                </div>
               )}
 
               {alunoSel?.certificado && (

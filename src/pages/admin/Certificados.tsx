@@ -13,7 +13,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Award, Eye, ImageOff, Loader2, Search, Upload } from 'lucide-react'
+import { Award, Eye, ImageOff, Loader2, Search, Upload, UserPlus } from 'lucide-react'
+import { EmitirAlunoDialog } from '@/components/admin/EmitirCertificadoAlunoDialog'
 import { toast } from '@/hooks/use-toast'
 import { getErrorMessage } from '@/lib/form-errors'
 import { validateFile } from '@/lib/file-validation'
@@ -52,6 +53,7 @@ export default function AdminCertificados() {
   const [certificados, setCertificados] = useState<CertificateRecord[]>([])
   const [busca, setBusca] = useState('')
   const [loadingLista, setLoadingLista] = useState(true)
+  const [dialogEmitir, setDialogEmitir] = useState(false)
 
   const load = async () => {
     try {
@@ -272,18 +274,27 @@ export default function AdminCertificados() {
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <h3 className="font-serif text-xl font-bold text-secondary">Certificados emitidos</h3>
-            <div className="relative w-full sm:w-72">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar por aluno ou curso"
-                aria-label="Buscar por aluno ou curso"
-                className="pl-9"
-              />
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto sm:items-center">
+              <div className="relative w-full sm:w-64">
+                <Search
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar por aluno ou curso"
+                  aria-label="Buscar por aluno ou curso"
+                  className="pl-9"
+                />
+              </div>
+              <Button
+                onClick={() => setDialogEmitir(true)}
+                className="w-full sm:w-auto bg-[#173F33] hover:bg-[#173F33]/90 text-[#F4F1E8]"
+              >
+                <UserPlus className="mr-1.5 h-4 w-4" aria-hidden />
+                Emitir certificado para aluno
+              </Button>
             </div>
           </div>
 
@@ -338,6 +349,8 @@ export default function AdminCertificados() {
           </Table>
         </CardContent>
       </Card>
+
+      <EmitirAlunoDialog open={dialogEmitir} onOpenChange={setDialogEmitir} onEmitido={load} />
     </div>
   )
 }
